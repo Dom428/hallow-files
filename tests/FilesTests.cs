@@ -438,8 +438,10 @@ namespace HallowFiles.Tests
             var t = Stopwatch.StartNew(); r = FolderSizer.Compute(Dir, cts.Token, null);
             Ok(r.Cancelled && t.ElapsedMilliseconds < 200, "cancel stops at once (" + t.ElapsedMilliseconds + " ms)");
             cts = new CancellationTokenSource(); var bytesSeen = 0L;
-            var th = new Thread(() => { r = FolderSizer.Compute(Dir, cts.Token, b => bytesSeen = b); }); th.Start(); Thread.Sleep(5); cts.Cancel(); th.Join(5000);
-            Ok(!th.IsAlive && r.Cancelled, "cancel in the middle of a walk");
+            // 1.3: a fast walk can finish before the cancel - that isn't a failure; a walk still running when cancelled must stop
+            var th = new Thread(() => { r = FolderSizer.Compute(Dir, cts.Token, b => bytesSeen = b); }); th.Start(); Thread.Sleep(5);
+            bool runningAtCancel = th.IsAlive; cts.Cancel(); th.Join(5000);
+            Ok(!th.IsAlive && (r.Cancelled || !runningAtCancel), "cancel in the middle of a walk (" + (runningAtCancel ? "was running, stopped" : "had already finished") + ")");
             // the Size column job on a model
             var m = new FolderModel(Dir, Dispatcher.CurrentDispatcher); m.Load(); WaitFor(() => !m.Loading, 5000);
             var job = new SizeColumnJob(); bool done = false; job.Finished += () => done = true; job.Start(m, Dispatcher.CurrentDispatcher);
