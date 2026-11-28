@@ -1,7 +1,7 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:h="clr-namespace:HallowFiles;assembly=HallowFiles">
-    <!-- Hallow Files look: dark purple-black, rose accent. Loaded at runtime (no XAML compiler needed). -->
+    <!-- Hallow Files look: dark purple-black, rose accent; 1.5 the calmer Hallow Hub look (ghost buttons, quiet lists, fewer lines). Loaded at runtime (no XAML compiler needed). -->
     <h:IconConv x:Key="IconConv"/><h:IconVis x:Key="IconVis"/><h:LabelVis x:Key="LabelVis"/><h:IconGap x:Key="IconGap"/>
     <SolidColorBrush x:Key="Bg" Color="#16121C"/>
     <SolidColorBrush x:Key="Panel" Color="#211B2A"/>
@@ -9,7 +9,7 @@
     <SolidColorBrush x:Key="Line" Color="#3A3248"/>
     <SolidColorBrush x:Key="Text" Color="#ECE8F4"/>
     <SolidColorBrush x:Key="Muted" Color="#8F88A0"/>
-    <SolidColorBrush x:Key="CheckedBg" Color="#C8414B"/>
+    <SolidColorBrush x:Key="Ghosted" Color="#CFC8DC"/><!-- 1.5: icons on ghost buttons -->    <SolidColorBrush x:Key="CheckedBg" Color="#C8414B"/>
     <SolidColorBrush x:Key="CheckedLine" Color="#E05A64"/>
 
     <Style x:Key="Knob" TargetType="Thumb">
@@ -236,7 +236,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="b" Background="#211B2A" BorderBrush="#3A3248" BorderThickness="1" CornerRadius="10" Padding="34,0,10,0" Height="34">
+                    <Border x:Name="b" Background="#211B2A" BorderBrush="#2A2333" BorderThickness="1" CornerRadius="8" Padding="34,0,10,0" Height="34">
                         <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -283,11 +283,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="10,7,18,7">
-                        <StackPanel Orientation="Horizontal">
+                    <Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="10,7,14,7">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="#8F88A0" FontSize="11.5" Margin="28,0,0,0" VerticalAlignment="Center"/>
                             <ContentPresenter ContentSource="Icon" Width="16" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
-                        </StackPanel>
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        </DockPanel>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#3A3248"/></Trigger>
@@ -360,20 +361,87 @@
         </Style.Triggers>
     </Style>
 
-    <!-- ===== Hallow Files ===== -->
-    <!-- Toolbar buttons: no box until hovered -->
-    <Style x:Key="Flat" TargetType="ButtonBase" BasedOn="{StaticResource Btn}">
+    <!-- 1.5 (the Hallow Hub look): a quiet chip - no fill or line until it's on, then the text colour fills it (the accent stays for the main action) -->
+    <Style x:Key="Pill" TargetType="ToggleButton" BasedOn="{StaticResource Btn}">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="#CFC8DC"/>
+        <Setter Property="Padding" Value="12,5"/>
+        <Style.Resources>
+            <SolidColorBrush x:Key="CheckedBg" Color="#ECE8F4"/>
+            <SolidColorBrush x:Key="CheckedLine" Color="#ECE8F4"/>
+        </Style.Resources>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="#16121C"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <!-- 1.5: text tabs - semibold, the accent underline on the open one -->
+    <Style x:Key="Tab" TargetType="ButtonBase">
+        <Setter Property="Foreground" Value="#8F88A0"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Grid Background="Transparent">
+                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Border x:Name="u" Height="3" VerticalAlignment="Bottom" Margin="12,0,12,0" CornerRadius="1.5" Background="{TemplateBinding BorderBrush}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#ECE8F4"/></Trigger>
+                        <Trigger Property="ToggleButton.IsChecked" Value="True"><Setter Property="Foreground" Value="#ECE8F4"/><Setter TargetName="u" Property="Background" Value="#F590B9"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 1.5: a ghost button - no fill or line, a soft veil under the mouse (the toolbar, the path, the bars) -->
+    <Style x:Key="Ghost" TargetType="ButtonBase">
+        <Setter Property="Foreground" Value="#CFC8DC"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Grid>
+                        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8"/>
+                        <Border x:Name="hl" Background="#FFFFFE" Opacity="0" CornerRadius="8"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
+                            <Path x:Name="ic" Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource IconConv}}"
+                                  Visibility="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource IconVis}}"
+                                  Margin="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource IconGap}}"
+                                  Fill="{TemplateBinding Foreground}" Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center"/>
+                            <ContentPresenter x:Name="cp" VerticalAlignment="Center"
+                                  Visibility="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource LabelVis}}"/>
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hl" Property="Opacity" Value="0.08"/><Setter Property="Foreground" Value="#ECE8F4"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="hl" Property="Opacity" Value="0.14"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                        <Trigger Property="Tag" Value="icon"><Setter TargetName="cp" Property="Visibility" Value="Collapsed"/><Setter TargetName="ic" Property="Margin" Value="0"/></Trigger>
+                        <Trigger Property="ToggleButton.IsChecked" Value="True"><Setter TargetName="hl" Property="Opacity" Value="0.12"/><Setter Property="Foreground" Value="#ECE8F4"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== Hallow Files ===== -->
+    <!-- Toolbar / small buttons: a ghost (1.5: no box or line on hover, just the veil) -->
+    <Style x:Key="Flat" TargetType="ButtonBase" BasedOn="{StaticResource Ghost}">
         <Setter Property="Padding" Value="8,6"/>
         <Setter Property="Focusable" Value="False"/>
     </Style>
-    <Style x:Key="FlatToggle" TargetType="ToggleButton" BasedOn="{StaticResource Flat}">
-        <Style.Resources>
-            <SolidColorBrush x:Key="CheckedBg" Color="#3A3248"/>
-            <SolidColorBrush x:Key="CheckedLine" Color="#55496A"/>
-        </Style.Resources>
-    </Style>
+    <Style x:Key="FlatToggle" TargetType="ToggleButton" BasedOn="{StaticResource Flat}"/>
     <!-- The file list: Explorer-like rows (GridView) and tiles (icons view) -->
     <Style x:Key="List" TargetType="ListView">
         <Setter Property="Background" Value="Transparent"/>
@@ -395,16 +463,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="GridViewColumnHeader">
                     <Grid Background="Transparent">
-                        <Border x:Name="b" BorderBrush="#3A3248" BorderThickness="0,0,1,1" Padding="10,6,8,6" Background="Transparent">
+                        <Border x:Name="b" BorderThickness="0" Padding="12,9,8,7" Background="Transparent" CornerRadius="6" Margin="2,0,0,2">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                         </Border>
                         <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="8" Margin="0,0,-4,0" Cursor="SizeWE">
-                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border x:Name="g" Width="1" Margin="0,8,0,8" Background="Transparent"/></Grid>
+                                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="g" Property="Background" Value="#55496A"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template>
                         </Thumb>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2A2333"/><Setter Property="Foreground" Value="#ECE8F4"/></Trigger>
-                        <Trigger Property="Role" Value="Padding"><Setter TargetName="b" Property="BorderThickness" Value="0,0,0,1"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverBg}"/><Setter Property="Foreground" Value="#ECE8F4"/></Trigger>
+                        <Trigger Property="Role" Value="Padding"><Setter TargetName="b" Property="Background" Value="Transparent"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -413,12 +482,12 @@
     <Style x:Key="Row" TargetType="ListViewItem">
         <Setter Property="Foreground" Value="#ECE8F4"/>
         <Setter Property="Padding" Value="0"/>
-        <Setter Property="Height" Value="28"/>
+        <Setter Property="Height" Value="30"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListViewItem">
-                    <Border x:Name="b" Background="Transparent" CornerRadius="5" Margin="2,0,2,0" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="b" Background="Transparent" CornerRadius="6" Margin="4,0,4,0" BorderThickness="1" BorderBrush="Transparent">
                         <GridViewRowPresenter VerticalAlignment="Center" Columns="{TemplateBinding GridView.ColumnCollection}"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -440,12 +509,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="b" Background="Transparent" CornerRadius="7" Margin="0,1,0,1" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="b" Background="Transparent" CornerRadius="8" Margin="0,1,0,1" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
                         <ContentPresenter/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverBg}"/></Trigger>
-                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SelBg}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource SelLine}"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SelBg}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -462,7 +531,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverBg}"/></Trigger>
-                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SelBg}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource SelLine}"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SelBg}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -484,15 +553,15 @@
         </Setter>
     </Style>
     <Style TargetType="GridSplitter">
-        <Setter Property="Background" Value="#3A3248"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Focusable" Value="False"/>
     </Style>
     <!-- Read-only text / code preview -->
     <Style x:Key="Code" TargetType="TextBox">
         <Setter Property="Foreground" Value="#ECE8F4"/>
-        <Setter Property="Background" Value="#1A1522"/>
-        <Setter Property="BorderBrush" Value="#3A3248"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="#16121C"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="IsReadOnly" Value="True"/>

@@ -29,7 +29,7 @@ namespace HallowFiles
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var side = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, 16, 10, 16), Child = nav };
+            var side = new Border { Background = Ui.Res("Panel"), Padding = new Thickness(10, 16, 10, 16), Child = nav };
             g.Children.Add(side);
             var sc = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = page, Padding = new Thickness(24, 18, 24, 18) };
             Grid.SetColumn(sc, 1); g.Children.Add(sc);

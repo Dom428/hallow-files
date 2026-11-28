@@ -237,7 +237,7 @@ namespace HallowFiles
             {
                 var list = new StackPanel();
                 foreach (var l in lines) list.Children.Add(new TextBlock { Text = l, FontSize = 12, Margin = new Thickness(0, 1, 0, 1), TextTrimming = TextTrimming.CharacterEllipsis });
-                sp.Children.Add(new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 4), Child = new ScrollViewer { MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list } });
+                sp.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 4), Child = new ScrollViewer { MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list } });
             }
             if (!string.IsNullOrEmpty(note)) sp.Children.Add(Ui.Small(note));
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
@@ -279,21 +279,23 @@ namespace HallowFiles
         public BinBar(MainWindow w, Controller c, Pane p, Tab t)
         {
             this.w = w; this.c = c; this.p = p; this.t = t;
-            // row 1: what's in it, the actions
+            // row 1 (1.5, the Hallow Hub look): a page title with what's in it, quiet actions and Restore as the one filled button
             var top = new DockPanel();
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(btns, Dock.Right);
-            btns.Children.Add(Btn("rotate-left", "Undo delete", "Bring back the last thing deleted - from here or Explorer (Ctrl+Shift+Z); shows what first", () => w.UndoLastDelete()));
-            btns.Children.Add(Btn("trash-can-arrow-up", "Restore", "Put the selected items back where they were deleted from", () => w.RestoreSelected(p)));
-            btns.Children.Add(Btn("folder-open", "Restore to...", "Put the selected items into a folder you choose", () => w.RestoreSelectedTo(p, null)));
-            btns.Children.Add(Btn("trash", "Empty", "Delete everything in the Recycle Bin for good (asks first)", () => w.EmptyRecycleBin(p)));
+            btns.Children.Add(Btn("rotate-left", "Undo delete", "Bring back the last thing deleted - from here or Explorer (Ctrl+Shift+Z); shows what first", () => w.UndoLastDelete(), false));
+            btns.Children.Add(Btn("folder-open", "Restore to...", "Put the selected items into a folder you choose", () => w.RestoreSelectedTo(p, null), false));
+            btns.Children.Add(Btn("trash", "Empty", "Delete everything in the Recycle Bin for good (asks first)", () => w.EmptyRecycleBin(p), false));
+            btns.Children.Add(Btn("trash-can-arrow-up", "Restore", "Put the selected items back where they were deleted from", () => w.RestoreSelected(p), true));
             top.Children.Add(btns);
-            var ic = Icons.Make("trash-can", 13, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
-            summary.Foreground = Ui.Res("Muted"); top.Children.Add(summary);
+            var head = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 12, 0) };
+            head.Children.Add(new TextBlock { Text = "Recycle Bin", FontSize = 18, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            summary.Foreground = Ui.Res("Muted"); summary.Margin = new Thickness(0, 2, 0, 0); head.Children.Add(summary);
+            top.Children.Add(head);
             Children.Add(top);
             // row 2: per-drive sizes (and Windows' maximum for each drive)
-            drives.Margin = new Thickness(0, 6, 0, 0); Children.Add(drives);
+            drives.Margin = new Thickness(0, 12, 0, 0); Children.Add(drives);
             // row 3: filters and sort (the filter box above narrows by name)
-            var row = new System.Windows.Controls.WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var row = new System.Windows.Controls.WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             Fill(when, BinFilter.WhenKeys.Select(k => new KeyValuePair<string, string>(k, BinFilter.WhenLabel(k))), "When it was deleted");
             Fill(kind, BinKinds.Keys.Select(k => new KeyValuePair<string, string>(k, BinKinds.Label(k))), "What kind of item");
             Fill(size, BinFilter.SizeKeys.Select(k => new KeyValuePair<string, string>(k, BinFilter.SizeLabel(k))), "How big");
@@ -311,12 +313,18 @@ namespace HallowFiles
             SizeChanged += (s, e) => Fit(e.NewSize.Width);
         }
         readonly List<Tuple<Button, string, string>> actionBtns = new List<Tuple<Button, string, string>>(); bool compact;
-        Button Btn(string icon, string text, string tip, Action a) { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = text + " - " + tip, Content = Icons.WithText(icon, text, 12, Accent.Brush) }; b.Click += (s, e) => a(); actionBtns.Add(Tuple.Create(b, icon, text)); return b; }
+        // 1.5: ghost buttons; the main one (Restore) filled with the accent
+        Button Btn(string icon, string text, string tip, Action a, bool main)
+        {
+            var b = new Button { Style = Ui.St(main ? "Accent" : "Ghost"), Padding = main ? new Thickness(14, 6, 14, 6) : new Thickness(10, 6, 10, 6), Margin = new Thickness(main ? 8 : 2, 0, 0, 0), ToolTip = text + " - " + tip, VerticalAlignment = VerticalAlignment.Center, Tag = main ? "main" : null };
+            b.Content = Icons.WithText(icon, text, 12, IconBrush(main)); b.Click += (s, e) => a(); actionBtns.Add(Tuple.Create(b, icon, text)); return b;
+        }
+        static Brush IconBrush(bool main) { return main ? (Brush)Accent.FillTextBrush : Ui.Res("Ghosted"); }
         // a narrow pane (dual pane, preview on): the actions show their icons only (the tooltips keep the words)
         void Fit(double width)
         {
             bool c2 = width > 0 && width < 640; if (c2 == compact) return; compact = c2;
-            foreach (var t3 in actionBtns) t3.Item1.Content = compact ? (object)Icons.Make(t3.Item2, 13, Accent.Brush) : Icons.WithText(t3.Item2, t3.Item3, 12, Accent.Brush);
+            foreach (var t3 in actionBtns) { var main = (t3.Item1.Tag as string) == "main"; t3.Item1.Content = compact ? (object)Icons.Make(t3.Item2, 13, IconBrush(main)) : Icons.WithText(t3.Item2, t3.Item3, 12, IconBrush(main)); }
         }
         static void Fill(ComboBox cb, IEnumerable<KeyValuePair<string, string>> items, string tip)
         {
@@ -366,7 +374,7 @@ namespace HallowFiles
             var items = t.Model == null ? new List<FileEntry>() : t.Model.All.ToList();
             Drives = BinStats.PerDrive(items, c.Bin.MaxBytes);
             drives.Children.Clear();
-            summary.Text = t.Model != null && t.Model.Loading && items.Count == 0 ? "Reading the Recycle Bin..." : Drives.Count == 0 ? "The Recycle Bin is empty." : "Recycle Bin: " + Fmt.Count(items.Count, "item") + ", " + Fmt.Size(Drives.Sum(d => d.Bytes)) + (Drives.Count > 1 ? " on " + Drives.Count + " drives" : "");
+            summary.Text = t.Model != null && t.Model.Loading && items.Count == 0 ? "Reading the Recycle Bin..." : Drives.Count == 0 ? "The Recycle Bin is empty." : Fmt.Count(items.Count, "item") + ", " + Fmt.Size(Drives.Sum(d => d.Bytes)) + (Drives.Count > 1 ? " on " + Drives.Count + " drives" : "");
             foreach (var d in Drives) drives.Children.Add(Chip(d));
             drives.Visibility = Drives.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             syncing = true; try { var keep = t.BinFilter.From ?? ""; FromItems(); from.SelectedValue = keep; } finally { syncing = false; }
@@ -381,7 +389,7 @@ namespace HallowFiles
             sp.Children.Add(new TextBlock { Text = d.Drive.Length == 0 ? "Elsewhere" : d.Drive.TrimEnd('\\'), FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(new TextBlock { Text = Fmt.Count(d.Count, "item") + "  " + Fmt.Size(d.Bytes) + (d.Max > 0 ? " of " + Fmt.Size(d.Max) : d.Max == -2 ? "  (bin off)" : ""), FontSize = 12, Foreground = Ui.Res("Muted"), VerticalAlignment = VerticalAlignment.Center });
             if (d.Max > 0) sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Width = 54, Maximum = 100, Value = Math.Min(100, d.Bytes * 100.0 / d.Max), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = Math.Round(d.Bytes * 100.0 / d.Max) + "% of the most Windows keeps in this drive's Recycle Bin" });
-            return new Border { Child = sp, Padding = new Thickness(8, 3, 10, 3), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(6), Background = Ui.Res("HoverBg"), ToolTip = BinStats.Text(d) };
+            return new Border { Child = sp, Padding = new Thickness(10, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(8), Background = Ui.Res("Panel"), ToolTip = BinStats.Text(d) };
         }
     }
 }

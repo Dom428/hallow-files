@@ -28,8 +28,7 @@ namespace HallowFiles
         readonly Grid body = new Grid(), paneGrid = new Grid();
         readonly ColumnDefinition sideCol, previewCol, previewSplitCol;
         public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick; public readonly Palette Commands;
-        ToggleButton dualBtn, previewBtn, sizeBtn, spaceBtn, iconsBtn;
-        Button undoBtn, compareBtn;
+        ToggleButton previewBtn; Grid root;
         public bool ClosingForQuit;
 
         public MainWindow(Controller c, WindowState ws)
@@ -41,9 +40,10 @@ namespace HallowFiles
             if (ws != null && ws.Maximized) WindowState = System.Windows.WindowState.Maximized;
             Ui.Prepare(this);
 
-            var root = new Grid();
+            root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(46) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 1.5: the progress bar
             root.Children.Add(Toolbar());
 
             sideCol = new ColumnDefinition { Width = new GridLength(c.S.SidebarWidth), MinWidth = 140 };
@@ -53,7 +53,7 @@ namespace HallowFiles
             previewSplitCol = new ColumnDefinition { Width = new GridLength(0) };
             previewCol = new ColumnDefinition { Width = new GridLength(0) };
             body.ColumnDefinitions.Add(previewSplitCol); body.ColumnDefinitions.Add(previewCol);
-            Side = new Sidebar(this, c); Side.Background = Ui.Res("Bg");
+            Side = new Sidebar(this, c); Side.Background = Ui.Res("Panel");   // 1.5: a lighter surface, no line
             body.Children.Add(Side);
             var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
             split.DragCompleted += (s, e) => { c.S.SidebarWidth = sideCol.ActualWidth; c.S.Save(); };
@@ -66,10 +66,11 @@ namespace HallowFiles
             psplit.DragCompleted += (s, e) => { if (previewCol.ActualWidth > 100) { c.S.PreviewWidth = previewCol.ActualWidth; c.S.Save(); } };
             Grid.SetColumn(psplit, 3); body.Children.Add(psplit);
             Preview = new PreviewPane(c); Grid.SetColumn(Preview, 4); body.Children.Add(Preview); Preview.Visibility = Visibility.Collapsed;
-            Progress = new ProgressPanel(c); Grid.SetColumn(Progress, 2); Grid.SetColumnSpan(Progress, 3); body.Children.Add(Progress);
+            Progress = new ProgressPanel(c); Grid.SetRow(Progress, 2); root.Children.Add(Progress);   // 1.5: a slim bar along the bottom
             Grid.SetRow(body, 1); root.Children.Add(body);
+            root.SizeChanged += (s, e) => FitSide(OuterWidth()); SizeChanged += (s, e) => FitSide(OuterWidth());
             Quick = new QuickLook(this, c); Grid.SetRow(Quick, 1); root.Children.Add(Quick);
-            Commands = new Palette(this); Grid.SetRowSpan(Commands, 2); root.Children.Add(Commands);   // 1.3: Ctrl+K
+            Commands = new Palette(this); Grid.SetRowSpan(Commands, 3); root.Children.Add(Commands);   // 1.3: Ctrl+K
             Content = root;
 
             var left = AddPane(0);
@@ -112,58 +113,111 @@ namespace HallowFiles
         // ================================================================ toolbar
         UIElement Toolbar()
         {
+            // 1.5 (the Hallow Hub look): quiet ghost buttons - the everyday file actions on the left, Sort and View as menus,
+            // and only Preview, More (everything else) and Settings on the right. Every action is still here, in the menus and Ctrl+K.
             var bar = new DockPanel { Background = Ui.Res("Panel"), LastChildFill = false };
             var line = new Border { BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
             Func<string, string, Action, Button> b = (icon, tip, a) =>
             {
-                var x = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make(icon, 14, Ui.Res("Text")), VerticalAlignment = VerticalAlignment.Center };
-                x.Click += (s, e) => a(); return x;
+                var x = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make(icon, 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
+                if (a != null) x.Click += (s, e) => a(); return x;
             };
-            Func<string, string, Action, ToggleButton> tg = (icon, tip, a) =>
+            Func<string, string, string, Button> menuBtn = (icon, text, tip) =>
             {
-                var x = new ToggleButton { Style = Ui.St("FlatToggle"), ToolTip = tip, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make(icon, 14, Ui.Res("Text")), VerticalAlignment = VerticalAlignment.Center };
-                x.Click += (s, e) => a(); return x;
+                var x = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(9, 7, 10, 7), Margin = new Thickness(1, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center };
+                var sp = (StackPanel)Icons.WithText(icon, text, 13, Ui.Res("Ghosted"));
+                var chev = Icons.Make("chevron-down", 8, Ui.Res("Muted")); chev.Margin = new Thickness(7, 1, 0, 0); chev.VerticalAlignment = VerticalAlignment.Center; sp.Children.Add(chev);
+                x.Content = sp; return x;
             };
-            Func<UIElement> sep = () => new Border { Width = 1, Height = 22, Background = Ui.Res("Line"), Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            Func<UIElement> gap = () => new Border { Width = 12 };
             var leftSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0) };
-            var nf = new Button { Style = Ui.St("Flat"), ToolTip = "New folder (Ctrl+Shift+N)", Padding = new Thickness(10, 7, 12, 7), Content = Icons.WithText("folder-plus", "New folder", 14, Accent.Brush), VerticalAlignment = VerticalAlignment.Center };
+            var nf = new Button { Style = Ui.St("Flat"), ToolTip = "New folder (Ctrl+Shift+N)", Padding = new Thickness(10, 7, 12, 7), Content = Icons.WithText("folder-plus", "New folder", 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
             nf.Click += (s, e) => NewFolder();
-            leftSp.Children.Add(nf); leftSp.Children.Add(sep());
+            leftSp.Children.Add(nf); leftSp.Children.Add(gap());
             leftSp.Children.Add(b("scissors", "Cut (Ctrl+X)", () => CutCopy(true)));
             leftSp.Children.Add(b("copy", "Copy (Ctrl+C)", () => CutCopy(false)));
             leftSp.Children.Add(b("clipboard", "Paste (Ctrl+V)", Paste));
             leftSp.Children.Add(b("pen", "Rename (F2)", RenameSelected));
-            leftSp.Children.Add(b("wand-magic-sparkles", "Bulk rename... (F2 with several selected)", BulkRenameSelected));
-            leftSp.Children.Add(b("file-zipper", "Compress the selection to a .zip (in this folder)", CompressSelected));
             leftSp.Children.Add(b("trash-can", "Delete - to the Recycle Bin (Del). Shift+Delete deletes permanently (Windows asks first).", () => Delete(Native.ShiftDown)));
-            leftSp.Children.Add(sep());
-            var sort = b("arrow-down-wide-short", "Sort", null); sort.Click += (s, e) => SortMenu(sort);
+            leftSp.Children.Add(gap());
+            var sort = menuBtn("arrow-down-wide-short", "Sort", "Sort by name, date, type or size"); sort.Click += (s, e) => SortMenu(sort);
             leftSp.Children.Add(sort);
-            iconsBtn = tg("table-cells-large", "Icons view with thumbnails (Ctrl+Shift+2). Off = details (Ctrl+Shift+6)", () => ActivePane.SetView(iconsBtn.IsChecked == true ? "icons" : "details"));
-            leftSp.Children.Add(iconsBtn);
+            var view = menuBtn("table-list", "View", "Details or icons, the preview pane, dual pane, folder sizes"); view.Click += (s, e) => ViewMenu(view);
+            leftSp.Children.Add(view);
             DockPanel.SetDock(leftSp, Dock.Left); bar.Children.Add(leftSp);
 
             var rightSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
-            sizeBtn = tg("calculator", "Folder sizes in the Size column (worked out in the background)", ToggleSizeColumn);
-            spaceBtn = tg("chart-pie", "What's using space here - biggest first, with each item's share", () => { ActivePane.ToggleSpace(); UpdateToolbar(); });
-            previewBtn = tg("eye", "Preview pane (Alt+P)", TogglePreview);
-            dualBtn = tg("table-columns", "Dual pane (F4) - F5 copies and F6 moves to the other side", () => ToggleDual());
-            compareBtn = b("arrow-right-arrow-left", "Compare the two folders (dual pane) - by name, size and date; copy what's newer to the other side", () => CompareFolders());
-            undoBtn = b("rotate-left", "Undo (Ctrl+Z)", Undo);
-            var dupBtn = b("clone", "Find duplicate files here (or on a drive)", () => FindDuplicates());
-            var palBtn = b("bolt", "Command palette (Ctrl+K) - every action, folder and setting", () => OpenPalette(null));
-            foreach (var x in new UIElement[] { sizeBtn, spaceBtn, previewBtn, dualBtn, compareBtn, dupBtn, sep(), undoBtn, palBtn, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
+            previewBtn = new ToggleButton { Style = Ui.St("FlatToggle"), ToolTip = "Preview pane (Alt+P)", Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make("eye", 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
+            previewBtn.Click += (s, e) => TogglePreview();
+            var more = b("ellipsis", "More - undo, bulk rename, compress, compare, duplicates, the command palette (Ctrl+K)", null); more.Click += (s, e) => MoreMenu(more);
+            foreach (var x in new UIElement[] { previewBtn, more, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
             DockPanel.SetDock(rightSp, Dock.Right); bar.Children.Add(rightSp);
             return line;
         }
         public void UpdateToolbar()
         {
-            if (dualBtn == null) return;
-            dualBtn.IsChecked = Dual; previewBtn.IsChecked = PreviewOn; sizeBtn.IsChecked = c.S.SizeColumn;
-            if (compareBtn != null) compareBtn.IsEnabled = Dual;
-            spaceBtn.IsChecked = ActivePane != null && ActivePane.Active != null && ActivePane.Active.SpaceMode;
-            iconsBtn.IsChecked = ActivePane != null && ActivePane.Active != null && ActivePane.Active.View == "icons";
-            undoBtn.IsEnabled = c.Ops.Undo.Count > 0; undoBtn.ToolTip = c.Ops.UndoLabel != null ? c.Ops.UndoLabel + " (Ctrl+Z)" : "Nothing to undo";
+            if (previewBtn == null) return;
+            previewBtn.IsChecked = PreviewOn;
+            FitSide(OuterWidth());
+        }
+        // 1.5: a narrow window folds the sidebar (and keeps the preview pane from pushing the list out), so nothing overlaps or clips.
+        // Only for now - the saved sidebar / preview widths stay as they are, and both come back when there's room.
+        bool sideFolded;
+        // the room the window really has: the body's own width can't be used (while it clips it reports what it wants, not what it gets)
+        double OuterWidth()
+        {
+            if (root == null) return 0;
+            var p = root.Parent as FrameworkElement; if (p == null) return 0;
+            var win = p as Window; return win != null ? win.ActualWidth - 16 : p.ActualWidth;
+        }
+        void FitSide(double width)
+        {
+            if (width <= 0 || sideCol == null || Side == null) return;
+            double pv = PreviewOn ? Math.Max(200, c.S.PreviewWidth) : 0, panes = Dual ? 521 : 300;
+            bool fold = width < c.S.SidebarWidth + 1 + panes + pv;
+            if (fold != sideFolded)
+            {
+                sideFolded = fold; sideCol.MinWidth = fold ? 0 : 140; sideCol.Width = new GridLength(fold ? 0 : c.S.SidebarWidth);
+                Side.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (PreviewOn) previewCol.Width = new GridLength(Math.Max(200, Math.Min(c.S.PreviewWidth, width - (fold ? 0 : c.S.SidebarWidth + 1) - panes - 1)));
+        }
+        // 1.5: a menu row - a check (or an icon) on the left, the shortcut on the right
+        static MenuItem Item(string header, string icon, bool check, string keys, bool enabled, Action a)
+        {
+            var mi = new MenuItem { Header = header, InputGestureText = keys ?? "", IsEnabled = enabled };
+            if (check) mi.Icon = Icons.Make("check", 11, Accent.Brush); else if (icon != null) mi.Icon = Icons.Make(icon, 12, Ui.Res("Muted"));
+            mi.Click += (s, e) => a(); return mi;
+        }
+        void ViewMenu(UIElement anchor)
+        {
+            var p = ActivePane; var t = p == null ? null : p.Active;
+            bool icons = t != null && t.View == "icons", space = t != null && t.SpaceMode;
+            var m = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
+            m.Items.Add(Item("Details", null, !icons, "Ctrl+Shift+6", t != null, () => p.SetView("details")));
+            m.Items.Add(Item("Icons with thumbnails", null, icons, "Ctrl+Shift+2", t != null, () => p.SetView("icons")));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item("Preview pane", PreviewOn ? null : "eye", PreviewOn, "Alt+P", true, TogglePreview));
+            m.Items.Add(Item("Dual pane", Dual ? null : "table-columns", Dual, "F4", true, () => ToggleDual()));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item("Folder sizes in the Size column", c.S.SizeColumn ? null : "calculator", c.S.SizeColumn, null, true, ToggleSizeColumn));
+            m.Items.Add(Item("What's using space here", space ? null : "chart-pie", space, null, t != null, () => { p.ToggleSpace(); UpdateToolbar(); }));
+            m.IsOpen = true;
+        }
+        void MoreMenu(UIElement anchor)
+        {
+            var m = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom, HorizontalOffset = -180 };
+            m.Items.Add(Item(c.Ops.UndoLabel ?? "Nothing to undo", "rotate-left", false, "Ctrl+Z", c.Ops.Undo.Count > 0, Undo));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item("Bulk rename...", "wand-magic-sparkles", false, "F2", true, BulkRenameSelected));
+            m.Items.Add(Item("Compress to .zip", "file-zipper", false, null, true, CompressSelected));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item("Compare the two folders", "arrow-right-arrow-left", false, null, Dual, () => CompareFolders()));
+            m.Items.Add(Item("Find duplicate files...", "clone", false, null, true, () => FindDuplicates()));
+            m.Items.Add(new Separator());
+            m.Items.Add(Item("Command palette", "bolt", false, "Ctrl+K", true, () => OpenPalette(null)));
+            m.Items.Add(Item("Settings", "gear", false, null, true, () => c.OpenSettings(this, null)));
+            m.IsOpen = true;
         }
         void SortMenu(UIElement anchor)
         {
@@ -194,7 +248,7 @@ namespace HallowFiles
                 if (Panes.Count < 2)
                 {
                     var r = AddPane(2);
-                    var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext }; Grid.SetColumn(split, 1); paneGrid.Children.Add(split);
+                    var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Ui.Res("Line") }; Grid.SetColumn(split, 1); paneGrid.Children.Add(split);
                     if (st != null && st.Tabs.Count > 0) { foreach (var t in st.Tabs) r.NewTab(t, false, true); r.Select(r.Tabs[Math.Max(0, Math.Min(st.Active, r.Tabs.Count - 1))]); }
                     else r.NewTab(Panes[0].CurrentFolder, true);
                 }

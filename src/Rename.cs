@@ -201,7 +201,7 @@ namespace HallowFiles
             st.VisualTree = tf;
             gv.Columns.Add(new GridViewColumn { Header = "Check", Width = 190, CellTemplate = st });
             grid.View = gv;
-            var gb = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = grid, Margin = new Thickness(0, 8, 0, 8) };
+            var gb = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Child = grid, Margin = new Thickness(0, 8, 0, 8) };
             Grid.SetRow(gb, 1); root.Children.Add(gb);
 
             var bottom = new DockPanel();

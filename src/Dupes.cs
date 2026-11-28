@@ -268,7 +268,7 @@ namespace HallowFiles
             summary.Foreground = Ui.Res("Muted"); foot.Children.Add(summary);
             DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
 
-            root.Children.Add(new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(6),
+            root.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(6),
                 Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } });
             Content = root;
             Closed += (s, e) => { if (cts != null) cts.Cancel(); };

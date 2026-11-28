@@ -10,6 +10,20 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.5 - a cleaner, calmer look
+
+- **A cleaner, calmer look matching Hallow Hub** (2.28): fewer lines and boxes, one accent used sparingly, light and dark both
+  first-class. Nothing was removed - every action, shortcut, setting, the pipe and `status.json` work as before.
+- **Toolbar**: quiet ghost buttons. New folder, Cut, Copy, Paste, Rename and Delete stay on the left with **Sort** and **View** menus
+  (View: details / icons, preview pane, dual pane, folder sizes, what's using space). On the right only **Preview**, **More** (Undo,
+  Bulk rename, Compress to .zip, Compare folders, Find duplicates, the command palette) and **Settings**. Menus show their shortcuts.
+- **Tabs** are text with the accent underline on the open one (in dual pane, the active pane's tab is the one underlined - no frame).
+- **Sidebar** on a lighter surface with quiet rows: grey icons, small UPPERCASE section labels, space instead of divider lines.
+- **File list**: no column lines, slightly taller rows with a soft hover, rounded selection; the path and filter boxes are quiet fields.
+- **Details pane** and **Home** cards without outlines; the **Recycle Bin** has a page title, quiet actions and **Restore** as the one
+  filled button; dialogs' lists lose their borders.
+- **Progress** (copies, moves, folder sizes) is a slim bar along the bottom of the window instead of a floating card.
+
 ## What's new in 1.4 - a better Recycle Bin
 
 - **Search and filter the Recycle Bin**: type in the filter box to narrow by name, and pick from the bar at the top of the view -
@@ -69,7 +83,7 @@ window.
   Devices are opened with **GENERIC_READ only**, and the device layer has no write or delete call at all - **copying to a phone and
   deleting on a phone are not in 1.3** (see Honest limits). The list refreshes when Windows reports a device change
   (`WM_DEVICECHANGE`). Removable drives that Windows also lists as portable devices are left out (they're drives already).
-- **Command palette (Ctrl+K**, or the bolt button): every toolbar / menu action, view and sort, the on/off settings, light / dark,
+- **Command palette (Ctrl+K**, or More > Command palette): every toolbar / menu action, view and sort, the on/off settings, light / dark,
   tags (show / tag the selection), workspaces (open / update / delete), and every place - Home, known folders, drives, phones, pins,
   recent folders - in one list. **Fuzzy matching** ("nf" -> New folder, "prev pane" -> Preview pane, "docs" -> Documents): letters in
   order, weighted for word starts, runs and prefixes. Each row shows its shortcut; Enter runs it, Up / Down / PageUp / PageDown
@@ -80,7 +94,7 @@ window.
   / selection / F5 go through a private work folder in staging (an exact list file, no wildcards) and then the same `IFileOperation`
   copy as zips. A `.tar` inside a `.gz` opens as a folder in turn. Without 7-Zip these files open with their own app, the preview
   pane says how to browse them, and opening one shows a short note.
-- **Find duplicates** (toolbar, palette): in the current folder tree or a whole drive (a drive scan leaves out Windows, Program Files,
+- **Find duplicates** (More menu, palette): in the current folder tree or a whole drive (a drive scan leaves out Windows, Program Files,
   ProgramData, `$Recycle.Bin` and System Volume Information). Files are grouped by size, then a **quick SHA-256 of the first and last
   64 KB**, and only the files still alike get a **full SHA-256**; online-only cloud files are skipped (reading would download them)
   and hard links to the same file count once. Runs at Windows' **background I/O priority**, can be stopped, and **pauses while a game
@@ -111,7 +125,7 @@ window.
   `GetFinalPathNameByHandle`) when you open the tags. A deleted file loses its tags; a drive that isn't plugged in keeps them.
   **Filter by tag**: type `tag:red` in the filter box (this folder), press Enter for subfolders too, or click a colour under
   **TAGS** in the sidebar (with counts) to see everything with that tag.
-- **Compare folders** (toolbar button, in dual pane): the folders in the two panes by **name, size and date** (times within 2 s count
+- **Compare folders** (More menu, in dual pane): the folders in the two panes by **name, size and date** (times within 2 s count
   as equal - FAT / exFAT / NAS), with every subfolder (on by default) and optionally **the contents** (SHA-256 of files that look the
   same). A list of what differs - newer on the left / right, only on one side, different - with **"Copy newer to the right"** /
   **"Copy newer to the left"**: one-way, copies what's missing or newer on the other side through the same `IFileOperation` copy as
@@ -134,7 +148,7 @@ window.
   staging folder first and then copied with the same `IFileOperation` copy as everything else, so Windows' own "Replace or
   skip" dialog, progress and undo record apply. Names that would land outside the target (`..`, rooted, `C:`) are skipped.
   Hallow Files never writes into a zip. Settings can send zips back to Windows' own zip handler.
-- **Compress to .zip** (toolbar or right-click) for the selection: built in staging (the files are only read), then copied in;
+- **Compress to .zip** (More menu or right-click) for the selection: built in staging (the files are only read), then copied in;
   the zip is named after the item (or the folder for several) and never replaces an existing file.
 - **Cloud status**: a **Status** column (shown by itself in OneDrive folders, or from the column chooser) and a small badge in icons
   view, straight from the attributes the listing already has: `RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` / `OFFLINE` =
@@ -246,7 +260,7 @@ How:
   asks first. Pasting into the same folder makes "name - Copy" (`FOF_RENAMEONCOLLISION`), like Explorer.
 - **Hallow progress panel** (bottom right) from `IFileOperationProgressSink`: percent, items done, the current file, and a
   stop button (what's done stays done). Folder-size calculations show there too.
-- **Undo** (Ctrl+Z, toolbar): renames (bulk too), moves, new folders and copies (copies / new folders go to the Recycle Bin -
+- **Undo** (Ctrl+Z, More menu): renames (bulk too), moves, new folders and copies (copies / new folders go to the Recycle Bin -
   never deleted outright). A delete can't be undone from Hallow Files - restore it from the Recycle Bin (or Explorer's undo).
 - **New folder** (Ctrl+Shift+N) starts renaming it at once; **F2** renames in place (the name without its extension is
   selected); several selected = bulk rename.
@@ -274,9 +288,9 @@ How:
 ### Folder sizes and "What's using space here"
 - **Calculate folder size** (right-click, or the preview pane) adds up one folder in the background - result in a notice and
   the Size column, stop button in the progress panel.
-- **Size column** (toolbar): every folder in the list, one at a time, at Windows' background priority; cancelled when you
+- **Size column** (View menu): every folder in the list, one at a time, at Windows' background priority; cancelled when you
   leave the folder.
-- **What's using space here** (toolbar): biggest first, files and folders mixed, with each item's share of the folder.
+- **What's using space here** (View menu): biggest first, files and folders mixed, with each item's share of the folder.
 - Sizes are real lengths (Explorer's "Size", not "Size on disk"); junctions and symbolic links count as nothing and are never
   followed.
 

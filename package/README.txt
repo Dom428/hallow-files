@@ -1,9 +1,16 @@
-HALLOW FILES 1.4 - a faster file manager for Windows 11
+HALLOW FILES 1.5 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.5 - A CLEANER, CALMER LOOK
+- A cleaner, calmer look matching Hallow Hub: fewer lines and boxes, quiet buttons, the accent only where it matters. Nothing removed.
+- Toolbar: New folder, Cut, Copy, Paste, Rename, Delete, then Sort and View menus; on the right Preview, More (...) and Settings.
+  More has Undo, Bulk rename, Compress, Compare folders, Find duplicates and the Ctrl+K command box.
+- Tabs with an underline on the open one, a lighter sidebar with quiet rows, a calmer file list and details pane.
+- The Recycle Bin has a page title with Restore as the main button. Copy / move progress is a slim bar at the bottom.
 
 NEW IN 1.4 - A BETTER RECYCLE BIN
 - Filter the Recycle Bin: type a name, or choose when it was deleted (today, this week, older), what kind (pictures, video,

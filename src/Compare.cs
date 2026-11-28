@@ -173,7 +173,7 @@ namespace HallowFiles
             summary.Foreground = Ui.Res("Muted"); foot.Children.Add(summary);
             DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
 
-            var list = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(6),
+            var list = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(6),
                 Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
             root.Children.Add(list);
             Content = root;

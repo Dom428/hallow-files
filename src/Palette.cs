@@ -93,13 +93,13 @@ namespace HallowFiles
         {
             this.w = w;
             Visibility = Visibility.Collapsed; Background = new SolidColorBrush(Color.FromArgb(Look.IsLight ? (byte)0x40 : (byte)0x70, 0, 0, 0));
-            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("SelLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Width = 640, MaxWidth = 9999, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 56, 20, 20), Padding = new Thickness(10) };
+            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Width = 640, MaxWidth = 9999, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 56, 20, 20), Padding = new Thickness(10) };
             card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 3, Opacity = 0.45 };
             var sp = new DockPanel();
             var top = new Grid { Margin = new Thickness(0, 0, 0, 8) };
             Box.Style = Ui.St("Search"); Box.FontSize = 14; Box.Height = 38;
             top.Children.Add(Box);
-            var mag = Icons.Make("bolt", 14, Accent.Brush); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; top.Children.Add(mag);
+            var mag = Icons.Make("bolt", 14, Ui.Res("Muted")); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; top.Children.Add(mag);
             var hint = new TextBlock { Text = "Type a command, a folder, a setting...", Foreground = Ui.Res("Muted"), Margin = new Thickness(36, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 13.5 };
             top.Children.Add(hint);
             DockPanel.SetDock(top, Dock.Top); sp.Children.Add(top);
@@ -134,7 +134,7 @@ namespace HallowFiles
         ListBoxItem Row(PaletteCommand c)
         {
             var d = new DockPanel { Margin = new Thickness(2, 1, 2, 1) };
-            var ic = Icons.Make(c.Icon ?? "bolt", 13, c.Group == "Go to" ? Pal.B("#E8B84A") : Accent.Brush); ic.Margin = new Thickness(4, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+            var ic = Icons.Make(c.Icon ?? "bolt", 13, c.Group == "Go to" ? Pal.B("#E8B84A") : Ui.Res("Muted")); ic.Margin = new Thickness(4, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             if (!string.IsNullOrEmpty(c.Shortcut))
             {
                 var k = new Border { Background = Ui.Res("Bg"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center,

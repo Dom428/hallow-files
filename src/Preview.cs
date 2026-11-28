@@ -29,16 +29,16 @@ namespace HallowFiles
 
         readonly Controller c;
         readonly Image thumb = new Image { Width = 48, Height = 48, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top };
-        readonly TextBlock name = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-        readonly TextBlock kind = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
-        readonly StackPanel facts = new StackPanel { Margin = new Thickness(0, 10, 0, 10) };
+        readonly TextBlock name = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        readonly TextBlock kind = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        readonly StackPanel facts = new StackPanel { Margin = new Thickness(0, 16, 0, 14) };
         readonly ContentControl body = new ContentControl();
         PreviewHandlerHost host; int generation; FileEntry current;
 
         public PreviewPane(Controller c)
         {
             this.c = c;
-            Background = Ui.Res("Panel"); BorderBrush = Ui.Res("Line"); BorderThickness = new Thickness(1, 0, 0, 0); Padding = new Thickness(16, 14, 16, 14);
+            Background = Ui.Res("Panel"); Padding = new Thickness(20, 18, 20, 18);   // 1.5: a lighter surface, no line
             kind.Foreground = Ui.Res("Muted");
             var g = new Grid();
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -63,8 +63,8 @@ namespace HallowFiles
         void Fact(string k, string v)
         {
             if (string.IsNullOrEmpty(v)) return;
-            var d = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            var kt = new TextBlock { Text = k, Width = 92, Foreground = Ui.Res("Muted"), FontSize = 12 }; DockPanel.SetDock(kt, Dock.Left);
+            var d = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var kt = new TextBlock { Text = k, Width = 92, Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(kt, Dock.Left);
             d.Children.Add(kt); d.Children.Add(new TextBlock { Text = v, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
             facts.Children.Add(d);
         }

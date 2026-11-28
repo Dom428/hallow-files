@@ -118,8 +118,8 @@ namespace HallowFiles
         public HomeView(Controller c, MainWindow w, Pane pane)
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto; HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            var sp = new StackPanel { Margin = new Thickness(22, 16, 22, 22) };
-            sp.Children.Add(new TextBlock { Text = "Home", FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) });
+            var sp = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
+            sp.Children.Add(new TextBlock { Text = "Home", FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 18) });
             sp.Children.Add(Ui.Label("PINNED"));
             var pins = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
             foreach (var p in c.Pins)
@@ -204,14 +204,14 @@ namespace HallowFiles
         }
         static Border Card(string title, string sub, string icon, Action click)
         {
-            var b = new Border { Width = 230, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(10), Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
+            var b = new Border { Width = 230, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(10), Background = Ui.Res("Panel"), Cursor = Cursors.Hand };   // 1.5: a soft card, no line
             var d = new DockPanel();
-            var ic = Icons.Make(icon, 18, Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+            var ic = Icons.Make(icon, 18, Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             var t = new StackPanel();
             t.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             if (!string.IsNullOrEmpty(sub)) t.Children.Add(new TextBlock { Text = sub, Foreground = Ui.Res("Muted"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
             d.Children.Add(t); b.Child = d;
-            b.MouseEnter += (s, e) => b.BorderBrush = Ui.Res("SelLine"); b.MouseLeave += (s, e) => b.BorderBrush = Ui.Res("Line");
+            b.MouseEnter += (s, e) => b.Background = Ui.Res("PanelHi"); b.MouseLeave += (s, e) => b.Background = Ui.Res("Panel");
             b.MouseLeftButtonUp += (s, e) => click();
             b.ToolTip = sub;
             return b;
@@ -240,9 +240,9 @@ namespace HallowFiles
             {
                 if (p.Group != group && p.Group != "home" && p.Group != "folders")
                 {
-                    var h = Ui.Label(p.Group == "drives" ? "DRIVES" : p.Group == "devices" ? "PHONES AND CAMERAS" : "NETWORK"); h.Margin = new Thickness(10, 14, 0, 6); sp.Children.Add(h);
+                    var h = Ui.Label(p.Group == "drives" ? "DRIVES" : p.Group == "devices" ? "PHONES AND CAMERAS" : "NETWORK"); h.Margin = new Thickness(12, 18, 0, 6); sp.Children.Add(h);
                 }
-                if (p.Group == "folders" && group == "home") sp.Children.Add(new Border { Height = 1, Background = Ui.Res("Line"), Margin = new Thickness(8, 6, 8, 6) });
+                if (p.Group == "folders" && group == "home") sp.Children.Add(new Border { Height = 10 });   // 1.5: space, not a line
                 group = p.Group;
                 sp.Children.Add(Row(p));
             }
@@ -254,20 +254,20 @@ namespace HallowFiles
         // 1.3: saved sets of tabs - a click opens one in this window; right-click updates or deletes it
         void AddWorkspaces()
         {
-            var head = new DockPanel { Margin = new Thickness(10, 14, 4, 6) };
+            var head = new DockPanel { Margin = new Thickness(12, 18, 4, 6) };
             var add = new Button { Style = Ui.St("Flat"), Padding = new Thickness(5, 2, 5, 2), Content = Icons.Make("plus", 10, Ui.Res("Muted")), ToolTip = "Save these tabs (both panes) as a workspace" };
             add.Click += (s, e) => w.SaveWorkspaceAsk();
             DockPanel.SetDock(add, Dock.Right); head.Children.Add(add);
             var lbl = Ui.Label("WORKSPACES"); lbl.Margin = new Thickness(0); lbl.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(lbl);
             sp.Children.Add(head);
-            if (c.S.Workspaces.Count == 0) { var hint = Ui.Small("Save your open tabs with + and get them back in one click (or Ctrl+K)."); hint.Margin = new Thickness(10, 0, 8, 4); sp.Children.Add(hint); return; }
+            if (c.S.Workspaces.Count == 0) { var hint = Ui.Small("Save your open tabs with + and get them back in one click (or Ctrl+K)."); hint.Margin = new Thickness(12, 0, 8, 4); sp.Children.Add(hint); return; }
             foreach (var ws in c.S.Workspaces.ToList())
             {
                 var name = ws.Name;
-                var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open \"" + name + "\" - " + Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? " in two panes" : "") + "\nRight-click: update or delete" };
+                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open \"" + name + "\" - " + Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? " in two panes" : "") + "\nRight-click: update or delete" };
                 var d = new DockPanel();
                 var n = new TextBlock { Text = ws.TabCount.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
-                var ic = Icons.Make("briefcase", 13, Accent.Brush); ic.Margin = new Thickness(0, 1, 11, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+                var ic = Icons.Make("briefcase", 13, Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
                 d.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
                 b.Child = d;
                 b.MouseEnter += (s, e) => b.Background = Ui.Res("HoverBg"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
@@ -283,11 +283,11 @@ namespace HallowFiles
         void AddTags()
         {
             var counts = c.Tags.Counts().Where(kv => kv.Value > 0).ToList(); if (counts.Count == 0) return;
-            var h = Ui.Label("TAGS"); h.Margin = new Thickness(10, 14, 0, 6); sp.Children.Add(h);
+            var h = Ui.Label("TAGS"); h.Margin = new Thickness(12, 18, 0, 6); sp.Children.Add(h);
             foreach (var kv in counts)
             {
                 var tag = kv.Key;
-                var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Show everything tagged " + TagColors.Name(tag) };
+                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Show everything tagged " + TagColors.Name(tag) };
                 var d = new DockPanel();
                 var n = new TextBlock { Text = kv.Value.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
                 var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = TagColors.Brush(tag), Margin = new Thickness(2, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(dot, Dock.Left); d.Children.Add(dot);
@@ -302,9 +302,9 @@ namespace HallowFiles
         Border Row(Place p)
         {
             bool bin = RecycleBin.Is(p.Path), dev = MtpPath.Is(p.Path);
-            var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin && !dev, ToolTip = bin ? "Recycle Bin: restore or empty" : dev ? p.Name + " - browse it and copy files to the PC (read only)" : p.Path ?? "Home: pinned and recent folders, drives" };
+            var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin && !dev, ToolTip = bin ? "Recycle Bin: restore or empty" : dev ? p.Name + " - browse it and copy files to the PC (read only)" : p.Path ?? "Home: pinned and recent folders, drives" };
             var d = new DockPanel();
-            var ic = Icons.Make(p.Icon, 14, p.Group == "folders" || p.Group == "home" || p.Group == "devices" ? Accent.Brush : Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+            var ic = Icons.Make(p.Icon, 14, Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); ic.VerticalAlignment = VerticalAlignment.Top;   // 1.5: quiet rows (grey icons)
             DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             var t = new StackPanel();
             t.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -342,16 +342,16 @@ namespace HallowFiles
         public void Highlight() { foreach (var kv in rows) kv.Key.Background = IsCurrent(kv.Value) ? Ui.Res("SelBg") : Brushes.Transparent; }
     }
 
-    // bottom-right: what's being copied / moved / deleted / renamed, and folder sizes being worked out
+    // the slim bar along the bottom of the window (1.5, the Hallow Hub look - was a floating card): what's being copied / moved /
+    // deleted / renamed, and folder sizes being worked out. One line each, a small bar, Stop on the right.
     public class ProgressPanel : Border
     {
         readonly Controller c; readonly StackPanel list = new StackPanel(); readonly DispatcherTimer tick;
+        const string Dot = "  ·  ";
         public ProgressPanel(Controller c)
         {
             this.c = c;
-            Background = Ui.Res("Panel"); BorderBrush = Ui.Res("SelLine"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(12); Padding = new Thickness(14, 10, 14, 12);
-            Width = 360; HorizontalAlignment = HorizontalAlignment.Right; VerticalAlignment = VerticalAlignment.Bottom; Margin = new Thickness(0, 0, 16, 16);
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 2, Opacity = 0.35 };
+            Background = Ui.Res("Panel"); Padding = new Thickness(16, 4, 10, 4);
             Child = list; Visibility = Visibility.Collapsed;
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; tick.Tick += (s, e) => Refresh();
             c.Ops.Changed += Refresh; c.JobsChanged += Refresh;
@@ -371,41 +371,42 @@ namespace HallowFiles
             foreach (var j in jobs) list.Children.Add(JobRow(j));
             if (running.Count == 0 && jobs.Count == 0 && recent.Count > 0) list.Children.Add(DoneRow(recent[0]));
         }
+        // one line: [small bar] Title  ·  detail ........ [x]
+        UIElement Line(double fraction, bool hasBar, string title, string detail, string stopTip, Action stop)
+        {
+            var d = new DockPanel { Height = 28 };
+            if (stop != null)
+            {
+                var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(7, 5, 7, 5), Content = Icons.Make("xmark", 9, Ui.Res("Muted")), ToolTip = stopTip, VerticalAlignment = VerticalAlignment.Center };
+                b.Click += (s, e) => stop(); DockPanel.SetDock(b, Dock.Right); d.Children.Add(b);
+            }
+            if (hasBar) { var bar = new ProgressBar { Style = Ui.St("Prog"), Height = 4, Width = 110, Maximum = 1, Value = fraction, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(bar, Dock.Left); d.Children.Add(bar); }
+            else { var ic = Icons.Make("calculator", 11, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic); }
+            var t = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            t.Inlines.Add(new System.Windows.Documents.Run(title));
+            if (!string.IsNullOrEmpty(detail)) t.Inlines.Add(new System.Windows.Documents.Run(Dot + detail) { Foreground = Ui.Res("Muted") });
+            d.Children.Add(t);
+            return d;
+        }
         UIElement OpRow(Operation op)
         {
-            var sp = new StackPanel { Margin = new Thickness(0, 2, 0, 8) };
-            var top = new DockPanel();
-            var stop = new Button { Style = Ui.St("Flat"), Padding = new Thickness(6, 3, 6, 3), Content = Icons.Make("xmark", 9, Ui.Res("Muted")), ToolTip = "Stop (what's done stays done)" };
-            stop.Click += (s, e) => op.CancelRequested = true;
-            DockPanel.SetDock(stop, Dock.Right); top.Children.Add(stop);
-            top.Children.Add(new TextBlock { Text = op.Title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(top);
-            sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Maximum = 1, Value = op.Fraction, Margin = new Thickness(0, 6, 0, 4) });
             var pct = (int)Math.Round(op.Fraction * 100);
-            sp.Children.Add(new TextBlock { Text = pct + "%  -  " + op.ItemsDone + " of " + op.ItemsTotal + (op.CurrentName != null ? "  -  " + op.CurrentName : "") + (op.CancelRequested ? "  -  stopping..." : ""), Foreground = Ui.Res("Muted"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
-            return sp;
+            return Line(op.Fraction, true, op.Title, pct + "%" + Dot + op.ItemsDone + " of " + op.ItemsTotal + (op.CurrentName != null ? Dot + op.CurrentName : "") + (op.CancelRequested ? Dot + "stopping..." : ""),
+                "Stop (what's done stays done)", () => op.CancelRequested = true);
         }
         UIElement JobRow(SizeJob j)
         {
-            var sp = new StackPanel { Margin = new Thickness(0, 2, 0, 8) };
-            var top = new DockPanel();
-            var stop = new Button { Style = Ui.St("Flat"), Padding = new Thickness(6, 3, 6, 3), Content = Icons.Make("xmark", 9, Ui.Res("Muted")), ToolTip = "Stop" };
-            stop.Click += (s, e) => j.Cancel();
-            DockPanel.SetDock(stop, Dock.Right); top.Children.Add(stop);
-            top.Children.Add(new TextBlock { Text = j.Title ?? "Size of " + j.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(top);
-            if (j.Total > 0) sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Maximum = 1, Value = Math.Min(1, (double)j.Bytes / j.Total), Margin = new Thickness(0, 6, 0, 0) });
-            sp.Children.Add(new TextBlock { Text = j.Total > 0 ? Fmt.Size(j.Bytes) + " of " + Fmt.Size(j.Total) : Fmt.Size(j.Bytes) + (j.Title != null ? " so far" : " so far - adding up every folder inside"), Foreground = Ui.Res("Muted"), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) });
-            return sp;
+            return Line(j.Total > 0 ? Math.Min(1, (double)j.Bytes / j.Total) : 0, j.Total > 0, j.Title ?? "Size of " + j.Name,
+                j.Total > 0 ? Fmt.Size(j.Bytes) + " of " + Fmt.Size(j.Total) : Fmt.Size(j.Bytes) + (j.Title != null ? " so far" : " so far - adding up every folder inside"), "Stop", j.Cancel);
         }
         UIElement DoneRow(Operation op)
         {
             var r = op.Result; var ok = r.Ok;
-            var d = new DockPanel();
-            var ic = Icons.Make(ok ? "check" : r.Cancelled ? "xmark" : "triangle-exclamation", 13, ok ? Pal.B("#6ED28C") : Pal.B("#E0A030")); ic.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+            var d = new DockPanel { MinHeight = 28 };
+            var ic = Icons.Make(ok ? "check" : r.Cancelled ? "xmark" : "triangle-exclamation", 12, ok ? Pal.B("#6ED28C") : Pal.B("#E0A030")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             var text = ok ? "Done: " + op.Title.Replace("Copying", "copied").Replace("Moving", "moved").Replace("Renaming", "renamed").Replace("Deleting", "deleted")
                 : r.Cancelled ? "Stopped: " + op.Title : "Finished with problems: " + op.Title + (r.Error != null ? " (" + r.Error + ")" : r.Failed > 0 ? " (" + r.Failed + " not done)" : "");
-            d.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
+            d.Children.Add(new TextBlock { Text = text, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = text });
             return d;
         }
     }

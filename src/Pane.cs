@@ -152,7 +152,7 @@ namespace HallowFiles
             var body = new Grid();
             body.Children.Add(List); body.Children.Add(home); body.Children.Add(overlay);
             overlay.Foreground = Ui.Res("Muted"); overlay.IsHitTestVisible = false;
-            banner.Background = Ui.Res("Panel"); banner.BorderBrush = Ui.Res("Line"); banner.BorderThickness = new Thickness(1);
+            banner.Background = Ui.Res("Panel");   // 1.5: a soft card, no line
             Grid.SetRow(banner, 2); root.Children.Add(banner);
             Grid.SetRow(body, 3); root.Children.Add(body);
 
@@ -172,7 +172,8 @@ namespace HallowFiles
             var b = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(8, 6, 8, 6), Content = Icons.Make(icon, 13, Ui.Res("Text")) };
             b.Click += (s, e) => a(); return b;
         }
-        public bool IsActive { get { return isActive; } set { isActive = value; focusLine.Background = value && w.Dual ? Accent.FillBrush : Brushes.Transparent; } }
+        // 1.5: in dual pane the active pane is the one whose open tab has the accent underline (the other pane's is grey); no frame line
+        public bool IsActive { get { return isActive; } set { isActive = value; focusLine.Background = Brushes.Transparent; if (Active != null && Active.Header != null) UpdateHeader(Active); } }
 
         // ================================================================ the list
         void BuildList()
@@ -441,8 +442,13 @@ namespace HallowFiles
             var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
             var close = new Button { Style = Ui.St("Flat"), Padding = new Thickness(5), Margin = new Thickness(6, 0, -4, 0), Content = Icons.Make("xmark", 8, Ui.Res("Muted")), ToolTip = "Close tab (Ctrl+W)" };
             close.Click += (s, e) => CloseTab(t);
-            var sp = new StackPanel { Orientation = Orientation.Horizontal }; sp.Children.Add(icon); sp.Children.Add(text); sp.Children.Add(close);
-            var b = new Border { Child = sp, Padding = new Thickness(12, 4, 8, 4), CornerRadius = new CornerRadius(8, 8, 0, 0), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = t, AllowDrop = true };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; sp.Children.Add(icon); sp.Children.Add(text); sp.Children.Add(close);
+            // 1.5 (the Hallow Hub look): no box - the open tab is bright text with the accent underline, the others muted
+            var g = new Grid(); g.Children.Add(sp);
+            g.Children.Add(new Border { Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 4, -4), Background = Brushes.Transparent });
+            var b = new Border { Child = g, Padding = new Thickness(10, 4, 6, 4), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = t, AllowDrop = true };
+            b.MouseEnter += (s, e) => { if (t != Active) b.Background = Ui.Res("HoverBg"); };
+            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
             b.MouseLeftButtonDown += (s, e) => { Select(t); tabDragStart = e.GetPosition(this); tabDragging = t; };
             b.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(t); };
             b.MouseMove += (s, e) =>
@@ -470,10 +476,12 @@ namespace HallowFiles
             t.HeaderText.Text = t.Title;
             t.HeaderIcon.Source = null;
             var kind = t.Kind;
-            var ic = Icons.Make(t.Loc.Query != null ? "magnifying-glass" : t.Loc.IsHome ? "house" : kind == "recycle" ? "trash-can" : kind == "zip" ? "file-zipper" : kind == "mtp" ? DeviceIcon(MtpBrowse.KindOf(t.Loc.Path)) : (t.Loc.Path ?? "").Length <= 3 ? "hard-drive" : "folder", 13, t == Active ? Accent.Brush : Ui.Res("Muted"));
-            var sp = (StackPanel)t.Header.Child; sp.Children.RemoveAt(0); ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center; sp.Children.Insert(0, ic);
-            t.Header.Background = t == Active ? Ui.Res("Panel") : Brushes.Transparent;
+            var ic = Icons.Make(t.Loc.Query != null ? "magnifying-glass" : t.Loc.IsHome ? "house" : kind == "recycle" ? "trash-can" : kind == "zip" ? "file-zipper" : kind == "mtp" ? DeviceIcon(MtpBrowse.KindOf(t.Loc.Path)) : (t.Loc.Path ?? "").Length <= 3 ? "hard-drive" : "folder", 13, t == Active ? Ui.Res("Text") : Ui.Res("Muted"));
+            var g = (Grid)t.Header.Child; var sp = (StackPanel)g.Children[0]; sp.Children.RemoveAt(0); ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center; sp.Children.Insert(0, ic);
+            ((Border)g.Children[1]).Background = t != Active ? Brushes.Transparent : isActive || !w.Dual ? Accent.Brush : Ui.Res("Muted");
+            t.Header.Background = Brushes.Transparent;
             t.HeaderText.Foreground = t == Active ? Ui.Res("Text") : Ui.Res("Muted");
+            t.HeaderText.FontWeight = t == Active ? FontWeights.SemiBold : FontWeights.Normal;
             t.Header.ToolTip = kind == "recycle" ? "Recycle Bin" : t.Loc.Path ?? "Home";
         }
         public static string DeviceIcon(string kind) { return kind == "camera" ? "camera" : kind == "player" ? "music" : "mobile-screen"; }
@@ -574,10 +582,11 @@ namespace HallowFiles
             var kind = t == null ? "home" : t.Kind;
             binBar = null;
             if (kind != "zip" && kind != "recycle" && kind != "mtp") { banner.Visibility = Visibility.Collapsed; banner.Child = null; return; }
-            if (kind == "recycle") { binBar = new BinBar(w, c, this, t); banner.Child = binBar; banner.Visibility = Visibility.Visible; return; }
+            if (kind == "recycle") { binBar = new BinBar(w, c, this, t); banner.Child = binBar; banner.Background = Brushes.Transparent; banner.Padding = new Thickness(10, 2, 10, 6); banner.Visibility = Visibility.Visible; return; }   // 1.5: a page header, not a box
+            banner.Background = Ui.Res("Panel"); banner.Padding = new Thickness(12, 6, 12, 6);
             var d = new DockPanel();
             var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
-            Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Accent.Brush) }; b.Click += (s, e) => a(); return b; };
+            Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Ui.Res("Ghosted")) }; b.Click += (s, e) => a(); return b; };
             string msg; string icn;
             if (kind == "zip")
             {
@@ -844,7 +853,7 @@ namespace HallowFiles
         public AddressBar(Pane p)
         {
             pane = p;
-            Background = Ui.Res("Bg"); BorderBrush = Ui.Res("Line"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(10); Height = 34; MinWidth = 120; Cursor = Cursors.IBeam;
+            Background = Ui.Res("Panel"); BorderBrush = Pal.B("#2A2333"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Height = 34; MinWidth = 120; Cursor = Cursors.IBeam;   // 1.5: a quiet field, no line
             box.Background = Brushes.Transparent; box.Foreground = Ui.Res("Text"); box.CaretBrush = Accent.Brush;
             scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = crumbs, Margin = new Thickness(4, 0, 4, 0) };
             var g = new Grid(); g.Children.Add(scroll); g.Children.Add(box);
@@ -866,7 +875,7 @@ namespace HallowFiles
             box.Text = RecycleBin.Is(path) ? "Recycle Bin" : path ?? ""; box.Visibility = Visibility.Visible; scroll.Visibility = Visibility.Hidden;
             BorderBrush = Accent.Brush; box.Focus(); box.SelectAll();
         }
-        void EndEdit() { if (box.Visibility != Visibility.Visible) return; box.Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible; BorderBrush = Ui.Res("Line"); }
+        void EndEdit() { if (box.Visibility != Visibility.Visible) return; box.Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible; BorderBrush = Pal.B("#2A2333"); }
         void GoTo(string text)
         {
             if (string.IsNullOrEmpty(text)) return;

@@ -1,4 +1,4 @@
-// Hallow Files - "--snap <folder>": every main view drawn to PNGs in dark and light, at 1280 and 900 px wide, from made-up
+// Hallow Files - "--snap <folder>": every main view drawn to PNGs in dark and light, at 1280, 900 and 640 (1.5) px wide, from made-up
 // folders and files only (no disk is listed, nothing is saved, no registry / pipe / shell call). Thumbnails are generated pictures.
 using System;
 using System.Collections.Generic;
@@ -26,9 +26,9 @@ namespace HallowFiles
             {
                 Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
                 var look = light ? "light" : "dark";
-                foreach (var wide in new[] { 1280, 900 })
+                foreach (var wide in new[] { 1280, 900, 640 })
                 {
-                    double h = wide == 1280 ? 800 : 640; var tag = look + "-" + wide;
+                    double h = wide == 1280 ? 800 : wide == 900 ? 640 : 520; var tag = look + "-" + wide;   // 1.5: 640 = the window's minimum width
                     var c = Seeded();
                     // single pane, details
                     var w = Window(c, Docs, false, false, "details");
