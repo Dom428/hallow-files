@@ -1,0 +1,31 @@
+# Builds HallowFiles.exe with the C# compiler that ships with Windows (.NET Framework 4.8) - nothing to install.
+#   .\build.ps1          the app
+#   .\build.ps1 -Tests   also tests\FilesTests.exe (listing speed on a generated 100,000-file folder, natural sort, the watcher,
+#                        tabs / session, dual-pane copy / move through IFileOperation, bulk rename + undo, folder sizes + cancel,
+#                        the Hallow Find index reader, the shell context menu, "default file manager" on a FAKE registry,
+#                        pipe / status contents). Every file the tests touch is inside a generated temp folder.
+param([switch]$Tests)
+$ErrorActionPreference = 'Stop'
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$wpf = "$fw\WPF"
+$src = Join-Path $PSScriptRoot 'src'
+$out = Join-Path $PSScriptRoot 'HallowFiles.exe'
+$refs = "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll",
+    "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll", "$fw\System.Runtime.Serialization.dll", "$fw\System.Core.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll",
+    "$fw\System.Web.Extensions.dll"
+$common = @('/nologo', '/optimize+', "/win32icon:$src\hallow.ico", "/resource:$src\Theme.xaml,HallowFiles.Theme.xaml", "/resource:$src\hallow.ico,HallowFiles.hallow.ico") + ($refs | ForEach-Object { "/reference:$_" })
+$files = Get-ChildItem $src -Filter *.cs | ForEach-Object FullName
+& "$fw\csc.exe" @($common + @('/target:winexe', "/out:$out", '/main:HallowFiles.Program') + $files)
+if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+"Built $out ($([math]::Round((Get-Item $out).Length / 1KB)) KB)"
+if ($Tests) {
+    $t = Join-Path $PSScriptRoot 'tests\FilesTests.exe'
+    $testFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'tests') -Filter *.cs | ForEach-Object FullName)
+    $defines = @()
+    # Hallow Find's own index writer, compiled in when the sibling repo is next to this one (else the tests write the format themselves)
+    $findIndex = Join-Path $PSScriptRoot '..\HallowFind\src\FileIndex.cs'
+    if (Test-Path $findIndex) { $testFiles += (Resolve-Path $findIndex).Path; $defines = @('/define:FIND_WRITER') }
+    & "$fw\csc.exe" @($common + $defines + @('/target:exe', "/out:$t", '/main:HallowFiles.Tests.Run') + $files + $testFiles)
+    if ($LASTEXITCODE -ne 0) { throw "Test build failed" }
+    "Built $t"
+}

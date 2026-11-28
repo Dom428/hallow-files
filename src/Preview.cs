@@ -1,0 +1,252 @@
+// Hallow Files - the preview pane (Alt+P): images (WPF / Windows Imaging codecs, else the shell thumbnail), text and code in a
+// monospace view (first 256 KB, binary files are detected and not shown as text), media details from the shell's property
+// system (length, dimensions, artist...), and - when "Use Windows preview handlers" is on - PDFs, Office files and anything
+// else with a registered IPreviewHandler, hosted out of process (CLSCTX_LOCAL_SERVER, like Explorer's prevhost.exe) so a
+// broken handler can't take Hallow Files down. Everything loads off the UI thread; a newer selection wins.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+
+namespace HallowFiles
+{
+    public class PreviewPane : Border
+    {
+        static readonly HashSet<string> TextExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt", ".md", ".log", ".ini", ".cfg", ".conf", ".json", ".xml", ".yml", ".yaml", ".toml", ".csv", ".tsv",
+            ".cs", ".c", ".h", ".cpp", ".hpp", ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".lua", ".sh", ".ps1", ".psm1", ".bat", ".cmd",
+            ".html", ".htm", ".css", ".scss", ".sql", ".xaml", ".csproj", ".sln", ".props", ".targets", ".gitignore", ".gitattributes", ".editorconfig", ".reg", ".srt", ".vtt", ".nfo", ".swift", ".dart", ".vue", ".svg" };
+        static readonly HashSet<string> ImageExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".ico", ".webp", ".heic", ".heif", ".jxr", ".wdp", ".dds", ".avif" };
+        static readonly HashSet<string> MediaExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".webm", ".m4v", ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma" };
+
+        readonly Controller c;
+        readonly Image thumb = new Image { Width = 48, Height = 48, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top };
+        readonly TextBlock name = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        readonly TextBlock kind = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
+        readonly StackPanel facts = new StackPanel { Margin = new Thickness(0, 10, 0, 10) };
+        readonly ContentControl body = new ContentControl();
+        PreviewHandlerHost host; int generation; FileEntry current;
+
+        public PreviewPane(Controller c)
+        {
+            this.c = c;
+            Background = Ui.Res("Panel"); BorderBrush = Ui.Res("Line"); BorderThickness = new Thickness(1, 0, 0, 0); Padding = new Thickness(16, 14, 16, 14);
+            kind.Foreground = Ui.Res("Muted");
+            var g = new Grid();
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            var head = new DockPanel();
+            thumb.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(thumb, Dock.Left); head.Children.Add(thumb);
+            var ht = new StackPanel(); ht.Children.Add(name); ht.Children.Add(kind); head.Children.Add(ht);
+            g.Children.Add(head);
+            Grid.SetRow(facts, 1); g.Children.Add(facts);
+            Grid.SetRow(body, 2); g.Children.Add(body);
+            Child = g;
+            Clear();
+        }
+        public void Clear()
+        {
+            generation++; current = null; DropHost();
+            thumb.Source = null; name.Text = "Preview"; kind.Text = "Select a file to see it here."; facts.Children.Clear(); body.Content = null;
+        }
+        void Fact(string k, string v)
+        {
+            if (string.IsNullOrEmpty(v)) return;
+            var d = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var kt = new TextBlock { Text = k, Width = 92, Foreground = Ui.Res("Muted"), FontSize = 12 }; DockPanel.SetDock(kt, Dock.Left);
+            d.Children.Add(kt); d.Children.Add(new TextBlock { Text = v, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+            facts.Children.Add(d);
+        }
+        static TextBlock Note(string s) { return new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Res("Muted"), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) }; }
+
+        public void Show(FileEntry e)
+        {
+            if (e == null) { Clear(); return; }
+            if (current == e) return;
+            current = e; var gen = ++generation; DropHost();
+            name.Text = e.Name; kind.Text = e.TypeText + (e.IsCloudOnly ? "  -  online only" : "");
+            thumb.Source = e.Icon;
+            facts.Children.Clear(); body.Content = null;
+            if (!e.IsDir) Fact("Size", Fmt.Size(e.Size) + (e.Size >= 1024 ? " (" + e.Size.ToString("N0") + " bytes)" : ""));
+            Fact("Modified", e.DateText);
+            if (e.RelFolder != null) Fact("Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
+            if (e.IsDir)
+            {
+                Fact("Contains", e.FolderSize >= 0 ? Fmt.Size(e.FolderSize) : "");
+                body.Content = Ui.Btn("Calculate folder size", "Adds up everything inside (in the background)", () => c.CalculateSize(e, null));
+                return;
+            }
+            if (e.IsCloudOnly) { body.Content = Note("This file is online only. Previewing it would download it, so Hallow Files doesn't - open it to download."); return; }
+            if (Snap.On) return;
+            var path = e.FullPath; var ext = e.Ext;
+            if (ImageExt.Contains(ext)) LoadImage(path, gen);
+            else if (TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) LoadText(path, gen, e.Size);
+            else if (MediaExt.Contains(ext)) LoadMedia(path, gen);
+            else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty) ShowHandler(path, ext);
+            else if (e.Size < 256 * 1024) LoadText(path, gen, e.Size);   // maybe text with an unknown extension (binary is detected)
+            else LoadMedia(path, gen);
+        }
+        // --snap: made-up content
+        public void ShowFake(FileEntry e, ImageSource img, string text)
+        {
+            Show(e);
+            if (img != null) { thumb.Source = img; body.Content = new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top }; Fact("Dimensions", (int)img.Width + " x " + (int)img.Height); }
+            if (text != null) body.Content = new TextBox { Style = Ui.St("Code"), Text = text };
+        }
+
+        void Async(int gen, Func<object> work, Action<object> done)
+        {
+            var t = new Thread(() =>
+            {
+                object r = null; try { r = work(); } catch { }
+                Dispatcher.BeginInvoke(new Action(() => { if (gen == generation) done(r); }));
+            }) { IsBackground = true, Name = "preview" };
+            t.SetApartmentState(ApartmentState.STA); t.Start();
+        }
+        void LoadImage(string path, int gen)
+        {
+            Async(gen, () =>
+            {
+                try
+                {
+                    var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                    b.DecodePixelWidth = 900; b.UriSource = new Uri(path); b.EndInit(); b.Freeze();
+                    var dims = BitmapFrame.Create(new Uri(path), BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    return new object[] { b, dims.PixelWidth + " x " + dims.PixelHeight };
+                }
+                catch { return new object[] { Shell.Image(path, 512, Shell.SIIGBF_BIGGERSIZEOK), null }; }
+            }, r =>
+            {
+                var a = r as object[]; var img = a == null ? null : a[0] as ImageSource;
+                if (a != null && a[1] != null) Fact("Dimensions", (string)a[1]);
+                body.Content = img == null ? (UIElement)Note("Windows can't decode this image here.") : new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top };
+            });
+        }
+        void LoadText(string path, int gen, long size)
+        {
+            Async(gen, () =>
+            {
+                using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    var buf = new byte[(int)Math.Min(f.Length, 256 * 1024)]; int n = 0, k;
+                    while (n < buf.Length && (k = f.Read(buf, n, buf.Length - n)) > 0) n += k;
+                    if (LooksBinary(buf, n)) return null;
+                    using (var r = new StreamReader(new MemoryStream(buf, 0, n), new UTF8Encoding(false), true)) return r.ReadToEnd() + (f.Length > n ? "\n\n... (the first 256 KB of " + Fmt.Size(f.Length) + ")" : "");
+                }
+            }, r =>
+            {
+                var s = r as string;
+                if (s == null) { LoadMedia(path, gen); return; }
+                body.Content = new TextBox { Style = Ui.St("Code"), Text = s };
+            });
+        }
+        public static bool LooksBinary(byte[] b, int n)
+        {
+            int check = Math.Min(n, 8192);
+            if (check >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF))) return false;   // UTF-16 with a BOM
+            int ctrl = 0;
+            for (int i = 0; i < check; i++) { if (b[i] == 0) return true; if (b[i] < 8 || (b[i] > 13 && b[i] < 32 && b[i] != 27)) ctrl++; }
+            return check > 0 && ctrl * 20 > check;
+        }
+        void LoadMedia(string path, int gen)
+        {
+            Async(gen, () => new object[] { Shell.MediaInfo(path), Shell.Image(path, 320, Shell.SIIGBF_BIGGERSIZEOK) }, r =>
+            {
+                var a = (object[])r; if (a == null) return;
+                foreach (var kv in (List<KeyValuePair<string, string>>)a[0]) Fact(kv.Key, kv.Value);
+                var img = a[1] as ImageSource;
+                if (img != null) { thumb.Source = img; body.Content = new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top, MaxHeight = 320 }; }
+                else body.Content = Note("No preview for this kind of file.");
+            });
+        }
+        void ShowHandler(string path, string ext)
+        {
+            host = new PreviewHandlerHost();
+            var wrap = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(6), Child = host, MinHeight = 200 };
+            body.Content = wrap;
+            host.Failed += msg => { if (body.Content == wrap) body.Content = Note("Windows' preview for " + ext + " files didn't load (" + msg + ")."); };
+            host.Open(path);
+        }
+        void DropHost() { if (host != null) { try { host.Dispose(); } catch { } host = null; } }
+    }
+
+    // IPreviewHandler in a child window (out of process), the way Explorer's preview pane does it
+    public class PreviewHandlerHost : HwndHost
+    {
+        [ComImport, Guid("8895b1c6-b41f-4c1c-a562-0d564250836f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPreviewHandler { void SetWindow(IntPtr hwnd, ref RECT rect); void SetRect(ref RECT rect); void DoPreview(); void Unload(); void SetFocus(); void QueryFocus(out IntPtr hwnd); [PreserveSig] int TranslateAccelerator(IntPtr msg); }
+        [ComImport, Guid("b7d14566-0509-4cce-a71f-0a554233bd9b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IInitializeWithFile { void Initialize([MarshalAs(UnmanagedType.LPWStr)] string path, uint mode); }
+        [ComImport, Guid("7f73be3f-fb79-493c-a6c7-7ee14e245841"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IInitializeWithItem { void Initialize(IShellItem item, uint mode); }
+        [ComImport, Guid("b824b49d-22ac-4161-ac8a-9916e8fa3f7f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IInitializeWithStream { void Initialize(System.Runtime.InteropServices.ComTypes.IStream stream, uint mode); }
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("ole32.dll")] static extern int CoCreateInstance(ref Guid clsid, IntPtr outer, uint ctx, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int SHCreateStreamOnFileEx(string file, uint mode, uint attrs, bool create, IntPtr template, out System.Runtime.InteropServices.ComTypes.IStream s);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string cls, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
+        [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+
+        IntPtr child; IPreviewHandler handler; string pending;
+        public event Action<string> Failed;
+
+        public static Guid HandlerFor(string ext)
+        {
+            if (string.IsNullOrEmpty(ext)) return Guid.Empty;
+            const string key = @"\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
+            try
+            {
+                var candidates = new List<string> { ext + key, @"SystemFileAssociations\" + ext + key };
+                using (var k = Registry.ClassesRoot.OpenSubKey(ext)) { var prog = k == null ? null : k.GetValue("") as string; if (!string.IsNullOrEmpty(prog)) candidates.Insert(1, prog + key); }
+                foreach (var cnd in candidates)
+                    using (var k = Registry.ClassesRoot.OpenSubKey(cnd)) { var v = k == null ? null : k.GetValue("") as string; Guid g; if (v != null && Guid.TryParse(v, out g)) return g; }
+            }
+            catch { }
+            return Guid.Empty;
+        }
+        public void Open(string path) { pending = path; if (child != IntPtr.Zero) Start(); }
+        void Start()
+        {
+            var path = pending; pending = null; if (path == null) return;
+            try
+            {
+                var clsid = HandlerFor(Path.GetExtension(path)); var iid = typeof(IPreviewHandler).GUID; object o;
+                int hr = CoCreateInstance(ref clsid, IntPtr.Zero, 4 /* CLSCTX_LOCAL_SERVER */, ref iid, out o);
+                if (hr != 0 || o == null) { Fail("not available out of process"); return; }
+                handler = (IPreviewHandler)o;
+                var f = o as IInitializeWithFile; var it = o as IInitializeWithItem; var st = o as IInitializeWithStream;
+                if (f != null) f.Initialize(path, 0);
+                else if (it != null) { var si = Shell.Item(path); it.Initialize(si, 0); }
+                else if (st != null) { System.Runtime.InteropServices.ComTypes.IStream s; if (SHCreateStreamOnFileEx(path, 0x40 /* read, share deny none */, 0, false, IntPtr.Zero, out s) != 0) { Fail("couldn't open the file"); return; } st.Initialize(s, 0); }
+                else { Fail("the handler takes no file"); return; }
+                var r = Rect(); handler.SetWindow(child, ref r); handler.DoPreview();
+            }
+            catch (Exception e) { Fail(e.Message); }
+        }
+        void Fail(string msg) { Unload(); var h = Failed; if (h != null) Dispatcher.BeginInvoke(new Action(() => h(msg))); }
+        RECT Rect()
+        {
+            var src = PresentationSource.FromVisual(this); double sx = 1, sy = 1;
+            if (src != null && src.CompositionTarget != null) { sx = src.CompositionTarget.TransformToDevice.M11; sy = src.CompositionTarget.TransformToDevice.M22; }
+            return new RECT { Left = 0, Top = 0, Right = (int)(ActualWidth * sx), Bottom = (int)(ActualHeight * sy) };
+        }
+        protected override HandleRef BuildWindowCore(HandleRef parent)
+        {
+            child = CreateWindowEx(0, "Static", "", 0x40000000 | 0x10000000 | 0x02000000, 0, 0, 100, 100, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);   // WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN
+            Dispatcher.BeginInvoke(new Action(Start));
+            return new HandleRef(this, child);
+        }
+        protected override void OnRenderSizeChanged(SizeChangedInfo info) { base.OnRenderSizeChanged(info); if (handler != null) try { var r = Rect(); handler.SetRect(ref r); } catch { } }
+        void Unload() { if (handler != null) { try { handler.Unload(); } catch { } Shell.Release(handler); handler = null; } }
+        protected override void DestroyWindowCore(HandleRef h) { Unload(); DestroyWindow(h.Handle); child = IntPtr.Zero; }
+    }
+}

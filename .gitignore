@@ -1,0 +1,5 @@
+# build output
+HallowFiles.exe
+tests/FilesTests.exe
+snaps/
+package/HallowFiles.exe
