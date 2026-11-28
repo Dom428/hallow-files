@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.5";
+        public const string Version = "1.6";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -51,6 +51,9 @@ namespace HallowFiles
             {
                 Snap.On = true; FilesSettings.Frozen = true;
                 var sa = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                // "--snap <folder> --only tidy": just the 1.6 Tidy up views (into <folder>\dark and \light)
+                int oi = Array.IndexOf(args, "--only");
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "tidy") { Snaps.Tidy16(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
             var folder = args.FirstOrDefault(a => !a.StartsWith("--"));
@@ -172,6 +175,7 @@ namespace HallowFiles
                 autoCleanTimer.Tick += (s, e) => { autoCleanTimer.Interval = TimeSpan.FromMinutes(30); AutoCleanTick(); };
                 autoCleanTimer.Start();
             }
+            TidyRuleTimer();   // 1.6: only when "keep sorting new downloads" is on
         }
         void Show(MainWindow w) { Windows.Add(w); w.Show(); LastActive = w; WriteStatus(false); }
 
@@ -206,6 +210,91 @@ namespace HallowFiles
             S.AutoCleanLast = AutoClean.Stamp(nowUtc); S.AutoCleanNote = r.Note; SaveSettingsSoon();
             if (r.Count > 0 || r.Error != null) Flash(r.Error != null ? "triangle-exclamation" : "trash", r.Note, 5);
             foreach (var w in Windows) foreach (var p in w.Panes) if (p.Kind == "recycle") p.Refresh();
+        }
+
+        // ================================================================ 1.6: Tidy up
+        public ITidyTrash Trash;   // set by tests; else the shell's Recycle Bin (normal) or a fake one (test mode / --snap)
+        public ITidyTrash TrashOf()
+        {
+            if (Trash == null) Trash = SnapMode || Paths.TestMode ? (ITidyTrash)new FakeTrash(Bin as FakeRecycleBin ?? new FakeRecycleBin()) : new ShellTrash(Bin);
+            return Trash;
+        }
+        TidyHistory tidyLogs;
+        public TidyHistory TidyLogs { get { if (tidyLogs == null) tidyLogs = SnapMode ? new TidyHistory() : TidyHistory.Load(); return tidyLogs; } set { tidyLogs = value; } }
+        public event Action TidyChanged;
+        void TidyFire() { var h = TidyChanged; if (h != null) h(); foreach (var w in Windows) foreach (var p in w.Panes) if (p.InRealFolder) p.Refresh(); }
+        public void TidyDone(TidyLog log)
+        {
+            if (log == null || log.Empty) return;
+            TidyLogs.Add(log); TidyLogs.Save(); TidyFire();
+        }
+        public TidyUndoResult UndoTidy(TidyLog log, Window owner)
+        {
+            var r = Tidy.Undo(log, Bin, owner);
+            TidyLogs.Save(); TidyFire();
+            Flash("rotate-left", r.Text(), 4);
+            return r;
+        }
+        public TidyLog UndoLastTidy(Window owner) { var l = TidyLogs.LastUndoable; if (l == null) { Flash("rotate-left", "No tidy to undo.", 2.5); return null; } UndoTidy(l, owner); return l; }
+        // a folder's suggestion closed: remembered in settings.json
+        public void DismissTidy(string folder) { if (folder == null) return; if (!S.TidyDismissed.Any(d => Tidy.Same(d, folder))) S.TidyDismissed.Add(folder.TrimEnd('\\')); S.Save(); }
+        public TidyWindow OpenTidy(string folder, string tab, Window owner)
+        {
+            var w = new TidyWindow(this, folder, tab, owner, null);
+            if (!SnapMode && !Paths.TestMode) { w.Show(); w.Scan(); }
+            return w;
+        }
+        // "Keep sorting new downloads": off unless turned on; only files that arrive after that, a minute after they finish, never a
+        // download in progress, never while a game runs; a notice with Undo after each batch
+        DispatcherTimer tidyRuleTimer; bool tidyRuleBusy;
+        public void SetTidyRule(bool on)
+        {
+            S.TidyRule = on; S.TidyRuleSince = on ? AutoClean.Stamp(DateTime.UtcNow) : null; S.Save();
+            TidyRuleTimer();
+            Flash("download", on ? "New downloads are sorted into folders a minute after they finish. Turn it off in Tidy up." : "New downloads stay where they land.", 3);
+        }
+        void TidyRuleTimer()
+        {
+            if (SnapMode || Paths.TestMode) return;   // tests call TidyRuleCheck themselves
+            if (!S.TidyRule) { if (tidyRuleTimer != null) tidyRuleTimer.Stop(); return; }
+            if (tidyRuleTimer == null) { tidyRuleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(75) }; tidyRuleTimer.Tick += (s, e) => TidyRuleTick(); }
+            tidyRuleTimer.Start();
+        }
+        void TidyRuleTick()
+        {
+            if (tidyRuleBusy || !S.TidyRule || GameBusy()) return;
+            tidyRuleBusy = true; var env = TidyEnv.Current; var since = Tidy.ParseUtc(S.TidyRuleSince); var trash = TrashOf();
+            new Thread(() =>
+            {
+                TidyLog log = null;
+                try { log = TidyRuleRun(env, DateTime.UtcNow, since, trash); } catch { }
+                ui.BeginInvoke(new Action(() => { tidyRuleBusy = false; TidyRuleDone(log); }));
+            }) { IsBackground = true, Name = "tidy rule", Priority = ThreadPriority.BelowNormal }.Start();
+        }
+        static TidyLog TidyRuleRun(TidyEnv env, DateTime nowUtc, DateTime? since, ITidyTrash trash)
+        {
+            var plan = Tidy.PlanRule(env.Downloads, env, nowUtc, since);
+            var items = plan.Ticked.ToList(); if (items.Count == 0) return null;
+            var log = Tidy.Apply(items, trash, "Sorted new downloads", env.Downloads, env, null);
+            log.Auto = true; return log;
+        }
+        // tests: the same rule, on this thread
+        public TidyLog TidyRuleCheck(DateTime nowUtc)
+        {
+            if (!S.TidyRule || GameBusy()) return null;
+            var log = TidyRuleRun(TidyEnv.Current, nowUtc, Tidy.ParseUtc(S.TidyRuleSince), TrashOf());
+            TidyRuleDone(log); return log;
+        }
+        public string LastTidyNotice;   // tests
+        void TidyRuleDone(TidyLog log)
+        {
+            if (log == null || log.Empty) return;
+            TidyDone(log);
+            var msg = "Sorted " + Fmt.Count(log.Moves.Count, "new download") + " into " + string.Join(", ", log.Moves.Select(m => Path.GetFileName(Path.GetDirectoryName(m.To))).Distinct(StringComparer.OrdinalIgnoreCase).Take(4)) + ".";
+            LastTidyNotice = msg;
+            if (Paths.TestMode) { if (Notice.Log != null) Notice.Log(msg); return; }
+            if (SnapMode) return;
+            var l = log; new TidyNotice(msg, () => UndoTidy(l, null)).Pop();
         }
 
         // a folder (or file) given on the command line / over the pipe; anything that isn't a real folder goes to Explorer

@@ -56,6 +56,8 @@ namespace HallowFiles
             catch { }
             return false;
         }
+        // 1.6: the same folders for Tidy up (never touched there)
+        public static List<string> LibraryRoots() { if (roots == null) roots = Roots(); return roots.ToList(); }
         // Steam's libraries (its own settings, read only) and the usual game folders on each fixed drive
         static List<string> Roots()
         {

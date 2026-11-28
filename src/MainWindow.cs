@@ -149,7 +149,7 @@ namespace HallowFiles
             var rightSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
             previewBtn = new ToggleButton { Style = Ui.St("FlatToggle"), ToolTip = "Preview pane (Alt+P)", Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make("eye", 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
             previewBtn.Click += (s, e) => TogglePreview();
-            var more = b("ellipsis", "More - undo, bulk rename, compress, compare, duplicates, the command palette (Ctrl+K)", null); more.Click += (s, e) => MoreMenu(more);
+            var more = b("ellipsis", "More - undo, bulk rename, compress, compare, duplicates, tidy up, the command palette (Ctrl+K)", null); more.Click += (s, e) => MoreMenu(more);
             foreach (var x in new UIElement[] { previewBtn, more, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
             DockPanel.SetDock(rightSp, Dock.Right); bar.Children.Add(rightSp);
             return line;
@@ -214,6 +214,7 @@ namespace HallowFiles
             m.Items.Add(new Separator());
             m.Items.Add(Item("Compare the two folders", "arrow-right-arrow-left", false, null, Dual, () => CompareFolders()));
             m.Items.Add(Item("Find duplicate files...", "clone", false, null, true, () => FindDuplicates()));
+            m.Items.Add(Item("Tidy up...", "broom", false, null, true, () => OpenTidy(null, null)));   // 1.6
             m.Items.Add(new Separator());
             m.Items.Add(Item("Command palette", "bolt", false, "Ctrl+K", true, () => OpenPalette(null)));
             m.Items.Add(Item("Settings", "gear", false, null, true, () => c.OpenSettings(this, null)));
@@ -847,6 +848,13 @@ namespace HallowFiles
             act("Calculate folder size", null, "calculator", null, () => { var sel = ActivePane.Selected.Where(e => e.IsDir && !e.Virtual).ToList(); if (sel.Count > 0) foreach (var e in sel) c.CalculateSize(e, null); else if (ActivePane.InRealFolder) c.CalculateSize(null, ActivePane.CurrentFolder); });
             act("Compare the two folders", null, "arrow-right-arrow-left", "dual pane", () => CompareFolders());
             act("Find duplicate files", null, "clone", "this folder or a drive", () => FindDuplicates());
+            // 1.6: Tidy up
+            act("Tidy up this folder", null, "broom", "sort loose files, clear junk - only suggestions until you Apply", () => OpenTidy(null, null));
+            act("Tidy up Downloads", null, "broom", null, () => OpenTidy(TidyEnv.Current.Downloads, null));
+            act("Tidy up Desktop", null, "broom", null, () => OpenTidy(TidyEnv.Current.Desktop, null));
+            act("Clear junk (Tidy up)", null, "broom", "partial downloads, old installers, empty folders, duplicates", () => OpenTidy(null, "junk"));
+            act("Undo last tidy", null, "rotate-left", c.TidyLogs.LastUndoable != null ? c.TidyLogs.LastUndoable.Title : "nothing to undo", () => c.UndoLastTidy(this));
+            act("Tidy up history", null, "clock-rotate-left", null, () => { var tw = OpenTidy(null, null); tw.ShowHistory(); });
             act("Open in Terminal", null, "terminal", null, () => c.OpenTerminal(ActivePane.InRealFolder ? ActivePane.CurrentFolder : null));
             act("Open in Hallow Find", null, "magnifying-glass", null, () => { if (ActivePane.InRealFolder) c.OpenInFind(ActivePane.CurrentFolder); });
             act("Pin this folder to Home", null, "thumbtack", null, () => { if (ActivePane.InRealFolder) c.Pin(ActivePane.CurrentFolder); });
@@ -878,6 +886,7 @@ namespace HallowFiles
             set("Use Windows' preview handlers", c.S.PreviewHandlers, v => c.S.PreviewHandlers = v);
             set("Ask before big deletes (over " + c.S.BigDeleteItems.ToString("N0") + " items or " + c.S.BigDeleteGB.ToString("0.#") + " GB)", c.S.BigDeleteWarn, v => c.S.BigDeleteWarn = v);
             set("Recycle Bin auto-clean (items older than " + Fmt.Count(c.S.AutoCleanDays, "day") + ")", c.S.AutoClean, v => { c.S.AutoClean = v; c.AutoCleanSoon(); });
+            set("Keep sorting new downloads (Tidy up)", c.S.TidyRule, v => c.SetTidyRule(v));
             l.Add(new PaletteCommand { Title = "Look: light", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Light; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: dark", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Dark; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: follow Hallow", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Follow; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
@@ -932,6 +941,13 @@ namespace HallowFiles
             var w = new DupesWindow(c, folder, this);
             if (!Snap.On && !Paths.TestMode) w.Show();
             return w;
+        }
+
+        // 1.6: Tidy up - for the folder given, else this folder (a real one), else Downloads
+        public TidyWindow OpenTidy(string folder, string tab)
+        {
+            var f = folder ?? (ActivePane.InRealFolder && ActivePane.Active.Loc.Query == null ? ActivePane.CurrentFolder : null);
+            return c.OpenTidy(f, tab, this);
         }
 
         public bool QuickLookToggle()

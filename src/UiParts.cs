@@ -134,6 +134,14 @@ namespace HallowFiles
             }
             if (c.Pins.Count == 0) pins.Children.Add(Ui.Small("Right-click a folder and choose \"Pin to Home\"."));
             sp.Children.Add(pins);
+            // 1.6: Tidy up (only suggestions until you Apply)
+            sp.Children.Add(Ui.Label("TIDY UP"));
+            var tidy = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
+            var last = c.TidyLogs.Items.FirstOrDefault();
+            var tc = Card("Tidy up Downloads and Desktop", last == null ? "Sort loose files and clear leftovers - you choose what changes" : "Last time: " + (last.Undone ? "undone" : last.Text()), "broom", () => c.OpenTidy(TidyEnv.Current.Downloads, null, w));
+            tc.Width = 340; tc.ToolTip = "Suggests sorting loose files into folders and clearing junk (partial downloads, old installers, empty folders, duplicates). Nothing changes until you press Apply; Undo puts everything back.";
+            tidy.Children.Add(tc);
+            sp.Children.Add(tidy);
             sp.Children.Add(Ui.Label("RECENT FOLDERS"));
             var rec = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
             foreach (var r in c.RecentFolders.Take(12))

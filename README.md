@@ -10,6 +10,46 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.6 - Tidy up
+
+**Tidy up** (More > Tidy up..., the TIDY UP card on Home, Ctrl+K, or the quiet "Tidy up..." bar above a crowded folder) only ever
+**proposes**: a preview with checkboxes and sizes, one **Apply** that asks once more with a summary, then the result with **Undo**.
+Nothing is ever deleted for good - removals go to the **Recycle Bin** or nowhere.
+
+- **Where**: the folder you're in, or one click for **Downloads** / **Desktop**.
+- **Sort loose files** (ticked): the loose files go into sub-folders **by type** - Pictures, Videos, Music, Documents, Archives,
+  Installers, Code, Other - or **by month** ("2026-11"). Never moved: folders, shortcuts you made (`.lnk` / `.url`), hidden / system
+  files, files in use, downloads still in progress (also the finished-looking name next to a `.part` file), online-only cloud files,
+  and anything inside a **git repository / project** (`.git`, `package.json`, `*.sln`, `*.csproj`, `pyproject.toml`, `Cargo.toml`,
+  `go.mod` ... in the folder or above it - not above your profile folder). A name that's taken gets **" (2)"** (and Apply looks again,
+  so a file that arrived since the preview is never overwritten); a *file* named like the target folder makes it "Documents (2)".
+- **Clear junk**, grouped with sizes:
+  - **Leftover partial downloads** (`.crdownload .part .partial .download .tmp` in Downloads) older than a day - ticked
+  - **Old installers** in Downloads (`.exe .msi .msix ...`) older than 30 days - ticked
+  - **Empty folders** (a tree of empty folders counts once; `desktop.ini` means it isn't empty; never Documents / Pictures / ...) - ticked
+  - **Duplicates** (the Find duplicates engine): the copy in the better place is kept (not Downloads / Desktop / Temp, then a name
+    without " (1)", then the newest); the others are suggested - **not ticked**
+  - **Big files not opened in 6 months** (over 500 MB) - **not ticked**, for you to review
+  - **Old temporary files**: your own `%LOCALAPPDATA%\Temp`, older than 7 days and not in use - **not ticked**
+
+  Never touched: Windows, Program Files, ProgramData, other users, AppData (except your own Temp), the Recycle Bin's folders, game
+  libraries (Steam / Epic / Xbox / GOG / EA / Ubisoft / Battle.net ... and the libraries Find duplicates already knows), files in use,
+  hidden system files, and cloud placeholders - online-only files are never even opened, so nothing is downloaded.
+- **Apply** asks once more ("Free 3.2 GB from Downloads? Move 18 items to the Recycle Bin ..."). Every removal goes through the
+  **Recycle Bin**: Windows' copy engine with `FOFX_RECYCLEONDELETE`, one item at a time, and a progress sink that **refuses any item
+  Windows would delete for good** (no `TSF_DELETE_RECYCLE_IF_POSSIBLE` - too big, a drive without a bin, the bin turned off). Such an
+  item is **skipped and listed** - there is no fall-back to a permanent delete. Moves never overwrite.
+- **Result**: "Moved 42 files into 5 folders · 1.8 GB to the Recycle Bin" with **Undo** - files move back (a name taken meanwhile gets
+  " (2)"), the folders Tidy up made go away again if they're empty, and the recycled items are restored through the Recycle Bin's own
+  Restore. **History** keeps the last 20 tidies (in `tidy-history.json`, so Undo still works after a restart); each can be undone.
+- **Keep sorting new downloads** (off by default; in Tidy up for Downloads, and Ctrl+K): files that arrive in Downloads **after you turn
+  it on** are sorted by type once they're a minute old and aren't a download in progress - never while a game is running - with a
+  small notice and **Undo** after each batch.
+- The **suggestion bar** shows above Downloads / Desktop with 12+ loose files (other folders: 60+ loose files of several kinds, never in
+  a project). Its **x** hides it for that folder for good (remembered in settings).
+- Tests run on a made-up PC inside the test folder and a **fake** Recycle Bin - never real files, the real bin, Downloads or OneDrive.
+  `HallowFiles.exe --snap <folder> --only tidy` draws just the Tidy up views (made-up data).
+
 ## What's new in 1.5 - a cleaner, calmer look
 
 - **A cleaner, calmer look matching Hallow Hub** (2.28): fewer lines and boxes, one accent used sparingly, light and dark both

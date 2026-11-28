@@ -181,7 +181,140 @@ namespace HallowFiles
                     Snap.Save(sw, Path.Combine(dir, "settings-general-full-" + look + ".png"), 860, 1240); sw.Close();
                 }
             }
+            Tidy16(app, Path.Combine(dir, "tidy"));   // 1.6
             Console.WriteLine("Snapshots in " + dir);
+        }
+
+        // ---- 1.6: Tidy up - the suggestion bar, the preview (sort + junk), the confirmation, the result with Undo, the history and the
+        // Home card, dark and light, normal and narrow. Made-up folders and a made-up history only: nothing is listed, moved or recycled.
+        public static void Tidy16(Application app, string dir)
+        {
+            Places.FakeSource = FakePlaces;
+            TidyEnv.Current = TidyEnv.Made(); TidyWindow.Now = () => T0.ToUniversalTime();
+            foreach (var light in new[] { false, true })
+            {
+                Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
+                var od = Path.Combine(dir, light ? "light" : "dark");
+                foreach (var wide in new[] { false, true })
+                {
+                    var tag = wide ? "normal" : "narrow";
+                    // the suggestion bar over Downloads (the window's minimum width when narrow)
+                    var c = Seeded(); c.TidyLogs = FakeTidyHistory();
+                    var w = Window(c, Dl, false, false, "details");
+                    Fill(w.Panes[0], DownloadsMess()); Select(w.Panes[0], "IMG_4410.jpg");
+                    Snap.Save(w, Path.Combine(od, "suggestion-bar-" + tag + ".png"), wide ? 1280 : 640, wide ? 800 : 520); w.ClosingForQuit = true; w.Close();
+                    // Home, with the Tidy up card
+                    w = Window(c, null, false, false, "details");
+                    Snap.Save(w, Path.Combine(od, "home-card-" + tag + ".png"), wide ? 1280 : 640, wide ? 800 : 980); w.ClosingForQuit = true; w.Close();
+                    double tw = wide ? 920 : 560, th = wide ? 700 : 640;
+                    // the preview: sort
+                    var t = TidySnapWindow(c, !wide);
+                    Snap.Save(t, Path.Combine(od, "tidy-sort-" + tag + ".png"), tw, th);
+                    // the preview: junk
+                    t.Tab = "junk"; t.Fill();
+                    Snap.Save(t, Path.Combine(od, "tidy-junk-" + tag + ".png"), tw, th);
+                    Snap.Save(t, Path.Combine(od, "tidy-junk-full-" + tag + ".png"), tw, 1500);   // every group, the review ones too
+                    // the confirmation
+                    var cf = t.MakeConfirm();
+                    Snap.Save(cf, Path.Combine(od, "confirm-" + tag + ".png"), wide ? 540 : 420, 0); cf.Close();
+                    // the result with Undo
+                    t.ShowResult(FakeTidyResult());
+                    Snap.Save(t, Path.Combine(od, "result-" + tag + ".png"), tw, wide ? 520 : 560);
+                    // history
+                    t.ShowHistory();
+                    Snap.Save(t, Path.Combine(od, "history-" + tag + ".png"), tw, wide ? 560 : 600);
+                    t.Close();
+                }
+            }
+            Console.WriteLine("Tidy up snapshots in " + dir);
+        }
+        const string Dl = @"C:\Users\you\Downloads";
+        static TidyWindow TidySnapWindow(Controller c, bool narrow)
+        {
+            var t = new TidyWindow(c, null, "sort", null, TidyEnv.Current) { Sync = true };
+            t.SetNarrow(narrow);
+            t.Plans(FakeSortPlan(), FakeJunkPlan());
+            return t;
+        }
+        static DateTime L(double daysAgo) { return T0.AddDays(-daysAgo); }
+        static List<FileEntry> DownloadsMess()
+        {
+            var f = Dl; var l = new List<FileEntry> { D(f, "Lisbon photos", 30, -1) };
+            string[] n = { "IMG_4410.jpg", "IMG_4411.jpg", "IMG_4412.jpg", "Screenshot 2026-11-20.png", "invoice-1182.pdf", "Lease.pdf", "Budget 2026.xlsx", "notes.txt", "photos-2025.zip", "fonts.7z", "HallowSetup-2.4.exe", "vlc-3.0.21-win64.exe", "clip.mp4", "song.flac", "theme.json", "build.ps1", "old.crdownload", "My app.lnk" };
+            long[] s = { 3100000, 2900000, 3300000, 812331, 48211, 812331, 31200, 920, 210000000, 4100000, 18400000, 42000000, 48211000, 38000000, 1290, 2210, 1200000, 900 };
+            for (int i = 0; i < n.Length; i++) l.Add(F(f, n[i], s[i], 1 + i * 2.5));
+            return l;
+        }
+        static TidyItem Mv(string name, string folder, long size, double days, string note)
+        {
+            var dest = Path.Combine(Dl, folder, note != null ? note : name);
+            return new TidyItem { Path = Path.Combine(Dl, name), Dest = dest, IsMove = true, On = true, Size = size, Modified = L(days), Note = note != null ? "renamed " + note + " (a file with that name is already there)" : null };
+        }
+        static TidyPlan FakeSortPlan()
+        {
+            var p = new TidyPlan { Folder = Dl, Mode = "type" };
+            Func<string, string, bool, TidyGroup> g = (key, icon, exists) => new TidyGroup { Key = key, Title = key, Icon = icon, Hint = "into " + key + "\\" + (exists ? " (already there)" : " (new folder)") };
+            var pics = g("Pictures", "image", true);
+            foreach (var x in new[] { "IMG_4410.jpg", "IMG_4411.jpg", "IMG_4412.jpg", "IMG_4413.jpg", "IMG_4415.jpg", "Screenshot 2026-11-20.png", "Screenshot 2026-11-21.png", "wallpaper.webp", "scan.heic", "meme.gif", "logo.svg", "avatar.png" }.Select((x, i) => Mv(x, "Pictures", 1200000 + i * 431071, 2 + i, null))) pics.Items.Add(x);
+            pics.Items[2] = Mv("IMG_4412.jpg", "Pictures", 3300000, 4, "IMG_4412 (2).jpg");
+            var docs = g("Documents", "file-lines", false);
+            foreach (var x in new[] { "invoice-1182.pdf", "Lease.pdf", "Budget 2026.xlsx", "notes.txt", "Trip plan.docx", "boarding-pass.pdf" }.Select((x, i) => Mv(x, "Documents", 48211 + i * 91000, 3 + i * 4, null))) docs.Items.Add(x);
+            var arc = g("Archives", "file-zipper", false); arc.Items.Add(Mv("photos-2025.zip", "Archives", 210000000, 40, null)); arc.Items.Add(Mv("fonts.7z", "Archives", 4100000, 22, null)); arc.Items.Add(Mv("drivers.zip", "Archives", 61000000, 70, null));
+            var inst = g("Installers", "box-open", false); inst.Items.Add(Mv("HallowSetup-2.4.exe", "Installers", 18400000, 12, null)); inst.Items.Add(Mv("vlc-3.0.21-win64.exe", "Installers", 42000000, 50, null));
+            var vid = g("Videos", "film", false); vid.Items.Add(Mv("clip.mp4", "Videos", 48211000, 6, null)); vid.Items[0].On = false;
+            var other = g("Other", "file", false); other.Items.Add(Mv("font.ttf", "Other", 412000, 90, null));
+            p.Groups.AddRange(new[] { pics, vid, docs, arc, inst, other });
+            p.Skip("shortcuts"); p.Skip("shortcuts"); p.Skip("downloads still in progress"); p.Skip("files in use");
+            return p;
+        }
+        static TidyItem Jk(string path, long size, double days, bool on, string note, bool dir)
+        {
+            return new TidyItem { Path = path, Size = size, Modified = L(days), On = on, Note = note, IsDir = dir };
+        }
+        static TidyPlan FakeJunkPlan()
+        {
+            var p = new TidyPlan { Folder = Dl, Mode = "junk" };
+            var part = new TidyGroup { Key = "partial", Title = "Leftover partial downloads", Icon = "file-arrow-down", Hint = "Unfinished downloads older than a day" };
+            part.Items.Add(Jk(Dl + @"\ubuntu-24.04.iso.crdownload", 1840000000, 9, true, "9 days ago", false)); part.Items.Add(Jk(Dl + @"\movie.mkv.part", 412000000, 21, true, "21 days ago", false)); part.Items.Add(Jk(Dl + @"\a7f3.tmp", 81000, 4, true, "4 days ago", false));
+            var inst = new TidyGroup { Key = "installers", Title = "Old installers", Icon = "box-open", Hint = "Setup files downloaded more than 30 days ago" };
+            inst.Items.Add(Jk(Dl + @"\vlc-3.0.21-win64.exe", 42000000, 50, true, "1 month ago", false)); inst.Items.Add(Jk(Dl + @"\ChromeSetup.exe", 1400000, 120, true, "4 months ago", false)); inst.Items.Add(Jk(Dl + @"\python-3.13.0-amd64.msi", 27000000, 75, true, "2 months ago", false));
+            var empty = new TidyGroup { Key = "empty", Title = "Empty folders", Icon = "folder-open", Hint = "Folders with nothing in them" };
+            empty.Items.Add(Jk(Dl + @"\New folder", 0, 30, true, null, true)); empty.Items.Add(Jk(Dl + @"\Lisbon photos\export", 0, 60, true, null, true));
+            var dup = new TidyGroup { Key = "dupes", Title = "Duplicates", Icon = "clone", Review = true, Hint = "Identical files - the copy in the better place (else the newest) is kept" };
+            dup.Items.Add(Jk(Dl + @"\Lease (1).pdf", 812331, 60, false, @"same as ~\Documents\Lease.pdf (kept)", false)); dup.Items.Add(Jk(Dl + @"\wedding-full.mp4", 1480000000, 3, false, @"same as ~\Pictures\Wedding\wedding-full.mp4 (kept)", false));
+            var big = new TidyGroup { Key = "big", Title = "Big files not opened in 6 months", Icon = "hard-drive", Review = true, Hint = "Over 500 MB - for you to look at; nothing is ticked" };
+            big.Items.Add(Jk(Dl + @"\Lisbon photos\raw-backup.zip", 6100000000, 300, false, "last used 10 months ago", false)); big.Items.Add(Jk(Dl + @"\Win11_24H2.iso", 5400000000, 400, false, "last used 1 year ago", false));
+            var temp = new TidyGroup { Key = "temp", Title = "Old temporary files", Icon = "clock-rotate-left", Review = true, Hint = "Your own temp folder, older than 7 days and not in use" };
+            foreach (var x in new[] { "setup-log.txt", "chrome_drag1234.png", "msedge_installer.log", "tmp9A2F.tmp", "vscode-crash.dmp", "install_7z.exe" }.Select((n, i) => Jk(@"C:\Users\you\AppData\Local\Temp\" + n, 81000 + i * 2400000, 10 + i * 5, false, (10 + i * 5) + " days ago", false))) temp.Items.Add(x);
+            p.Groups.AddRange(new[] { part, inst, empty, dup, big, temp });
+            p.Skip("downloads newer than a day");
+            return p;
+        }
+        static TidyLog FakeTidyResult()
+        {
+            var log = new TidyLog { Id = "snap", Title = "Sorted Downloads", Folder = Dl, WhenUtc = AutoClean.Stamp(T0.ToUniversalTime()) };
+            var folders = new[] { "Pictures", "Documents", "Archives", "Installers", "Videos" };
+            for (int i = 0; i < 42; i++) log.Moves.Add(new TidyMove { From = Dl + @"\f" + i, To = Dl + "\\" + folders[i % 5] + @"\f" + i });
+            log.Recycled.Add(new TidyRecycled { Path = Dl + @"\movie.mkv.part", Size = 1400000000, WhenUtc = log.WhenUtc }); log.Recycled.Add(new TidyRecycled { Path = Dl + @"\vlc.exe", Size = 532000000, WhenUtc = log.WhenUtc });
+            log.Skipped.Add("ubuntu-24.04.iso.crdownload - too big for the Recycle Bin - skipped, nothing was deleted");
+            log.Summary = log.Text();
+            return log;
+        }
+        static TidyHistory FakeTidyHistory()
+        {
+            var h = new TidyHistory(); var t = T0.ToUniversalTime();
+            Func<string, double, int, long, bool, bool, TidyLog> lg = (title, daysAgo, moves, bytes, auto, undone) =>
+            {
+                var l = new TidyLog { Id = title, Title = title, Auto = auto, Undone = undone, Folder = Dl, WhenUtc = AutoClean.Stamp(t.AddDays(-daysAgo)) };
+                for (int i = 0; i < moves; i++) l.Moves.Add(new TidyMove { From = Dl + @"\x" + i, To = Dl + @"\" + (i % 3 == 0 ? "Pictures" : i % 3 == 1 ? "Documents" : "Archives") + @"\x" + i });
+                if (bytes > 0) l.Recycled.Add(new TidyRecycled { Path = Dl + @"\y", Size = bytes, WhenUtc = l.WhenUtc });
+                l.Summary = l.Text(); return l;
+            };
+            h.Items.Add(lg("Sorted new downloads", 0.02, 2, 0, true, false));
+            h.Items.Add(lg("Cleared junk in Downloads", 2, 0, 1932735283, false, false));
+            h.Items.Add(lg("Sorted Desktop", 9, 27, 0, false, true));
+            h.Items.Add(lg("Sorted Downloads", 30, 112, 0, false, false));
+            return h;
         }
 
         // ---- 1.3 made-up content

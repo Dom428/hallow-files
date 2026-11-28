@@ -1,9 +1,24 @@
-HALLOW FILES 1.5 - a faster file manager for Windows 11
+HALLOW FILES 1.6 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.6 - TIDY UP
+- Tidy up (More > Tidy up..., the card on Home, or the "Tidy up..." bar above a crowded Downloads / Desktop) only SUGGESTS.
+  You see everything with a tick box and its size, press Apply, say yes once more - and Undo puts it all back.
+- Sort loose files: into Pictures, Videos, Music, Documents, Archives, Installers, Code and Other folders - or one folder per month.
+  It never moves folders, your shortcuts, hidden files, files that are open, downloads still running, online-only OneDrive files,
+  or anything in a code project / git folder. If a name is taken, the file gets " (2)" - nothing is ever replaced.
+- Clear junk: old unfinished downloads and old installers in Downloads, and empty folders (ticked); duplicates, big files you
+  haven't opened in 6 months and old temp files (not ticked - you decide).
+- Nothing is deleted for good: everything goes to the Recycle Bin. If something can't go there (too big, or a drive without a
+  Recycle Bin), it's skipped and you're told - it stays where it was.
+- Windows, Program Files, other users, app data and game folders (Steam, Epic, Xbox ...) are never touched.
+- History: the last 20 tidies, each with Undo.
+- "Keep sorting new downloads" (off unless you turn it on): new downloads go into folders a minute after they finish, with a
+  small notice and Undo. Never while you're playing a game.
 
 NEW IN 1.5 - A CLEANER, CALMER LOOK
 - A cleaner, calmer look matching Hallow Hub: fewer lines and boxes, quiet buttons, the accent only where it matters. Nothing removed.

@@ -133,6 +133,11 @@ namespace HallowFiles
         [DataMember] public int AutoCleanDays = 30;
         [DataMember] public string AutoCleanLast;            // the last run (UTC, ISO) - at most once a day
         [DataMember] public string AutoCleanNote;            // what it removed then (one line)
+        // ---- 1.6: Tidy up
+        [DataMember] public bool TidyRule;                   // keep sorting new downloads (off unless you turn it on)
+        [DataMember] public string TidyRuleSince;            // when it was turned on (UTC, ISO): only files that arrive after that are sorted
+        [DataMember] public string TidyMode = "type";        // sort by type | month
+        [DataMember] public List<string> TidyDismissed;      // folders whose "Tidy up?" suggestion you closed
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -145,7 +150,7 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; TidyMode = "type"; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
@@ -156,6 +161,9 @@ namespace HallowFiles
             if (BigDeleteItems < 1) BigDeleteItems = 1000;
             if (BigDeleteGB <= 0 || double.IsNaN(BigDeleteGB) || double.IsInfinity(BigDeleteGB)) BigDeleteGB = 10;
             if (AutoCleanDays < 1 || AutoCleanDays > 3650) AutoCleanDays = 30;
+            if (TidyMode != "month") TidyMode = "type";
+            if (TidyDismissed == null) TidyDismissed = new List<string>();
+            TidyDismissed = TidyDismissed.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
             if (RecentFiles == null) RecentFiles = new List<string>();
             RecentFiles = RecentFiles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             if (FolderViews == null) FolderViews = new Dictionary<string, FolderView>(StringComparer.OrdinalIgnoreCase);

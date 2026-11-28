@@ -537,7 +537,7 @@ namespace HallowFiles
                 t.Model = m;
                 var tt = t;
                 if (m.Kind == "recycle") m.Extra = e => tt.BinFilter.Passes(e);
-                m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); } };
+                m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); if (m.Kind == "fs" && !m.Loading) RefreshTidyBar(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);
@@ -576,12 +576,36 @@ namespace HallowFiles
             if (binBar != null) binBar.Sync();
             UpdateStatus();
         }
+        // 1.6: the quiet "Tidy up?" suggestion above a folder that would benefit (closed = never again for that folder)
+        string tidyMsg;
+        public TidyBar TidyBar { get { return banner.Child as TidyBar; } }
+        bool ShowTidyBar(Tab t)
+        {
+            if (t == null || t.Model == null || t.Model.Loading || t.Loc.Query != null || t.SpaceMode || t.Loc.Path == null) return false;
+            string msg; try { msg = Tidy.Suggest(t.Loc.Path, t.Model.All, TidyEnv.Current, c.S.TidyDismissed); } catch { msg = null; }
+            if (msg == null) return false;
+            var folder = t.Loc.Path; tidyMsg = msg;
+            banner.Child = new TidyBar(folder, msg, () => w.OpenTidy(folder, null), () => { c.DismissTidy(folder); RefreshTidyBar(); });
+            banner.Background = Ui.Res("Panel"); banner.Padding = new Thickness(12, 3, 4, 3); banner.Visibility = Visibility.Visible;
+            return true;
+        }
+        // after the folder (re)loads: show, update or hide it - only when what it says changes
+        public void RefreshTidyBar()
+        {
+            var t = Active; if (t == null || t.Kind != "fs") return;
+            string msg = null;
+            if (t.Model != null && !t.Model.Loading && t.Loc.Query == null && !t.SpaceMode) { try { msg = Tidy.Suggest(t.Loc.Path, t.Model.All, TidyEnv.Current, c.S.TidyDismissed); } catch { } }
+            if (msg == tidyMsg && (msg == null) == !(banner.Child is TidyBar)) return;
+            if (msg == null) { tidyMsg = null; if (banner.Child is TidyBar) { banner.Child = null; banner.Visibility = Visibility.Collapsed; } return; }
+            ShowTidyBar(t);
+        }
         // the bar above the list in a zip (read only, Extract all) and in the Recycle Bin (Restore, Empty)
         void ShowBanner(Tab t)
         {
             var kind = t == null ? "home" : t.Kind;
             binBar = null;
-            if (kind != "zip" && kind != "recycle" && kind != "mtp") { banner.Visibility = Visibility.Collapsed; banner.Child = null; return; }
+            tidyMsg = null;
+            if (kind != "zip" && kind != "recycle" && kind != "mtp") { if (kind == "fs" && ShowTidyBar(t)) return; banner.Visibility = Visibility.Collapsed; banner.Child = null; return; }
             if (kind == "recycle") { binBar = new BinBar(w, c, this, t); banner.Child = binBar; banner.Background = Brushes.Transparent; banner.Padding = new Thickness(10, 2, 10, 6); banner.Visibility = Visibility.Visible; return; }   // 1.5: a page header, not a box
             banner.Background = Ui.Res("Panel"); banner.Padding = new Thickness(12, 6, 12, 6);
             var d = new DockPanel();

@@ -7,7 +7,8 @@
 #                        Hallow Notes entry; 1.3: phones through a fake device layer, the palette, the 7-Zip parser, duplicates with a
 #                        fake Recycle Bin, the media preview, workspaces, git status in a repo made in the test folder; 1.4: the Recycle
 #                        Bin's filters, preview, Restore to, Undo last delete, big-delete warning, auto-clean and per-drive sizes - all
-#                        on a FAKE bin). Every file the tests touch is inside a generated temp folder.
+#                        on a FAKE bin; 1.6: Tidy up - sort / junk rules, never-touch lists, clashes, Recycle-Bin-only removal and
+#                        Undo on a made-up PC and a FAKE bin). Every file the tests touch is inside a generated temp folder.
 param([switch]$Tests)
 $ErrorActionPreference = 'Stop'
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
