@@ -91,10 +91,21 @@ namespace HallowFiles
             sub.Text = (idx >= 0 ? (idx + 1).ToString("N0") + " of " + items.Count.ToString("N0") + "   " : "") + e.TypeText + (e.IsDir ? "" : "   " + Fmt.Size(e.Size)) + "   " + e.DateText + (e.IsCloudOnly ? "   online only" : "");
             icon.Content = new Image { Source = e.Icon, Stretch = Stretch.Uniform };
             body.Content = Note("");
+            bool recycled = RecycleBin.IsItem(e);
+            if (recycled) sub.Text += "   deleted from " + (string.IsNullOrEmpty(e.RelFolder) ? "?" : e.RelFolder);
             if (Snap.On) return;
-            if (e.IsDir) { body.Content = Note(e.Virtual ? "A folder." : "A folder - Enter opens it."); if (!e.Virtual) Async(g, () => { int n = 0; DirLister.List(e.FullPath, CancellationToken.None, l => n += l.Count, 4096, 1000); return n; }, r => body.Content = Big(IconFor(e), Fmt.Count(r is int ? (int)r : 0, "item") + " inside")); return; }
+            // 1.4: Recycle Bin items are read from the bin's own copy ($R), read only - never restored to be shown
+            var data = recycled ? c.Bin.DataPath(e) : null;
+            if (e.IsDir)
+            {
+                var dir = recycled ? data : e.Virtual ? null : e.FullPath;
+                body.Content = Note(recycled ? "A folder in the Recycle Bin." : e.Virtual ? "A folder." : "A folder - Enter opens it.");
+                if (dir != null) Async(g, () => { int n = 0; DirLister.List(dir, CancellationToken.None, l => n += l.Count, 4096, 1000); return n; }, r => body.Content = Big(IconFor(e), Fmt.Count(r is int ? (int)r : 0, "item") + " inside" + (recycled ? " (in the Recycle Bin)" : "")));
+                return;
+            }
             if (e.IsCloudOnly) { body.Content = Note("This file is online only. Previewing it would download it - Enter opens (and downloads) it."); return; }
-            if (e.Virtual && e.ZipEntry == null && e.DevObject == null) { Async(g, () => Shell.Image(e.Tag as string, 512, Shell.SIIGBF_BIGGERSIZEOK), r => body.Content = Big(r as ImageSource ?? e.Icon, "In the Recycle Bin - from " + e.RelFolder)); return; }
+            if (recycled && data != null) { Load(e, data, g); return; }
+            if (recycled) { Async(g, () => Shell.Image(e.Tag as string, 512, Shell.SIIGBF_BIGGERSIZEOK), r => body.Content = Big(r as ImageSource ?? e.Icon, "In the Recycle Bin - from " + e.RelFolder)); return; }
             if (e.Virtual && e.Size > (MediaPreview.IsMedia(e.Ext) ? 128L : 64L) * 1024 * 1024) { body.Content = Note(e.DevObject != null ? "Too big to preview from the device - Enter opens it." : "Too big to preview from inside the archive - Enter opens it."); return; }
             Async(g, () => e.Virtual ? ZipBrowse.ToTemp(e) : e.FullPath, r => { var path = r as string; if (path == null) { body.Content = Note("Couldn't read it."); return; } Load(e, path, g); });
         }

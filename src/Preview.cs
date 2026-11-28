@@ -79,12 +79,13 @@ namespace HallowFiles
             thumb.Source = e.Icon;
             facts.Children.Clear(); body.Content = null;
             if (!e.IsDir) Fact("Size", Fmt.Size(e.Size) + (e.Size >= 1024 ? " (" + e.Size.ToString("N0") + " bytes)" : ""));
-            Fact("Modified", e.DateText);
-            bool recycled = e.Virtual && e.ZipEntry == null && e.DevObject == null;
+            bool recycled = RecycleBin.IsItem(e);
+            Fact(recycled ? "Deleted" : "Modified", e.DateText);
             if (e.RelFolder != null) Fact(recycled ? "From" : e.DevObject != null ? "Space" : "Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
             if (e.Cloud != CloudState.None) Fact("Status", e.StatusText);
             if (e.IsDir)
             {
+                if (recycled && !Snap.On) ShowBinFolder(e, gen);
                 if (e.Virtual) return;
                 Fact("Contains", e.FolderSize >= 0 ? Fmt.Size(e.FolderSize) : "");
                 body.Content = Ui.Btn("Calculate folder size", "Adds up everything inside (in the background)", () => c.CalculateSize(e, null));
@@ -92,7 +93,14 @@ namespace HallowFiles
             }
             if (e.IsCloudOnly) { body.Content = Note("This file is online only. Previewing it would download it, so Hallow Files doesn't - open it to download."); return; }
             if (Snap.On) return;
-            if (recycled) { body.Content = Note("In the Recycle Bin. Restore it to open it."); return; }
+            if (recycled)
+            {
+                // 1.4: read straight from the bin's own copy ($R), read only - nothing is restored to show it
+                var data = c.Bin.DataPath(e);
+                if (data == null) { body.Content = Note("In the Recycle Bin. Restore it to open it."); return; }
+                LoadByType(e, data, gen);
+                return;
+            }
             if (e.Virtual)
             {
                 // inside an archive or on a phone: preview a temp copy (small files only; media up to 128 MB)
@@ -105,9 +113,9 @@ namespace HallowFiles
         }
         void LoadByType(FileEntry e, string path, int gen)
         {
-            var ext = e.Ext;
-            if (ext == ".zip" && !e.Virtual) LoadZip(path, gen);
-            else if (SevenZip.IsArchiveName(e.Name) && !e.Virtual) LoadArchive(path, gen);
+            var ext = e.Ext; bool onDisk = !e.Virtual || RecycleBin.IsItem(e);
+            if (ext == ".zip" && onDisk) LoadZip(path, gen);
+            else if (SevenZip.IsArchiveName(e.Name) && onDisk) LoadArchive(path, gen);
             else if (ImageExt.Contains(ext)) LoadImage(path, gen);
             else if (MediaPreview.IsMedia(ext)) ShowMedia(e, path, gen);
             else if (TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) LoadText(path, gen, e.Size);
@@ -115,6 +123,23 @@ namespace HallowFiles
             else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty) ShowHandler(path, ext);
             else if (e.Size < 256 * 1024) LoadText(path, gen, e.Size);   // maybe text with an unknown extension (binary is detected)
             else LoadMedia(path, gen);
+        }
+        // 1.4: a deleted folder: what's in it (from its $R folder, top level only, read only)
+        void ShowBinFolder(FileEntry e, int gen)
+        {
+            var data = c.Bin.DataPath(e); if (data == null) { body.Content = Note("A folder in the Recycle Bin. Restore it to open it."); return; }
+            Async(gen, () =>
+            {
+                var names = new List<string>(); int n = 0;
+                DirLister.List(data, CancellationToken.None, l => { n += l.Count; foreach (var x in l) if (names.Count < 400) names.Add(x.Name + (x.IsDir ? "\\" : "")); }, 4096, 1000);
+                names.Sort(Natural.Compare);
+                return new object[] { n, string.Join("\n", names) + (n > names.Count ? "\n..." : "") };
+            }, r =>
+            {
+                var a = r as object[]; if (a == null) { body.Content = Note("Couldn't read this folder in the Recycle Bin."); return; }
+                Fact("Contains", Fmt.Count((int)a[0], "item"));
+                body.Content = (int)a[0] == 0 ? (UIElement)Note("An empty folder.") : new TextBox { Style = Ui.St("Code"), Text = (string)a[1] };
+            });
         }
         // --snap: made-up content
         public void ShowFake(FileEntry e, ImageSource img, string text)

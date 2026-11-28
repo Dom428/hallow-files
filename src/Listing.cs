@@ -52,12 +52,12 @@ namespace HallowFiles
         string dateText, typeText;
         public string DateText { get { if (dateText == null) dateText = Fmt.Date(Modified); return dateText; } }
         public string TypeText { get { if (typeText == null) typeText = Types.Name(this); return typeText; } }
-        public string SizeText { get { if (IsDir) return FolderSize >= 0 ? Fmt.Size(FolderSize) : FolderSize == -2 ? "..." : ""; return Fmt.Size(Size); } }
+        public string SizeText { get { if (IsDir) return FolderSize >= 0 ? Fmt.Size(FolderSize) : FolderSize == -2 ? "..." : Size > 0 ? Fmt.Size(Size) : ""; return Fmt.Size(Size); } }   // a folder in the Recycle Bin has its size from the shell
         public string FolderText { get { return RelFolder ?? ""; } }
         public double Opacity { get { return IsHidden ? 0.55 : 1.0; } }
         public string ShareText { get { return Share > 0 ? (Share * 100).ToString(Share < 0.1 ? "0.0" : "0", CultureInfo.CurrentCulture) + "%" : ""; } }
         public double SharePct { get { return Share * 100; } }
-        public long SortSize { get { return IsDir ? Math.Max(0, FolderSize) : Size; } }
+        public long SortSize { get { return IsDir ? (FolderSize >= 0 ? FolderSize : Math.Max(0, Size)) : Size; } }
         public string Tip { get { return Name + "\n" + TypeText + (IsDir ? "" : "\n" + Fmt.Size(Size)) + "\n" + DateText + (IsCloudOnly ? "\nOnline only (OneDrive / cloud) - opening downloads it" : ""); } }
 
         // ---- 1.1 columns: Date created (free), cloud status (from the attributes), dimensions / duration (property system, lazily)
@@ -328,6 +328,7 @@ namespace HallowFiles
 
         public readonly string Kind;                      // fs | zip (zips and 7-Zip archives) | recycle | mtp (phones, 1.3)
         public IRecycleBin RecycleSource;                 // the Recycle Bin view's source (real, or a fake in tests)
+        public Func<FileEntry, bool> Extra;               // 1.4: a filter besides the name (the Recycle Bin's when / kind / size / from)
         public FolderModel(string path, Dispatcher dispatcher)
         {
             Path = path; ui = dispatcher;
@@ -335,6 +336,8 @@ namespace HallowFiles
             if (Kind == "fs" && GitStatus.Available) GitRoot = GitStatus.RepoRoot(path);   // 1.3: inside a Git working tree?
         }
         public bool IsVirtual { get { return Kind != "fs"; } }
+        // folders before files - except in "What's using space" and the Recycle Bin (1.4: "biggest first" means biggest, folders or not)
+        public bool FoldersFirst { get { return !SpaceMode && Kind != "recycle"; } }
         public int TotalCount { get { return all.Count(e => Visible(e)); } }
         public IEnumerable<FileEntry> All { get { return all; } }
         public string Filter { get { return filter; } set { SetFilter(value); } }
@@ -348,6 +351,7 @@ namespace HallowFiles
         bool Passes(FileEntry e)
         {
             if (!Visible(e)) return false;
+            if (Extra != null && !Extra(e)) return false;   // 1.4: the Recycle Bin's filters
             if (filter.Length == 0) return true;
             if (filterTag != null) { var t = e.TagNames; return t != null && t.Contains(filterTag); }   // 1.2: "tag:red"
             if (filterRx != null) return filterRx.IsMatch(e.Name);
@@ -369,7 +373,7 @@ namespace HallowFiles
             all.Clear(); byName.Clear(); View.ResetTo(new List<FileEntry>());
             Loading = true; Error = null; FirstBatchMs = FullMs = -1; clock = Stopwatch.StartNew(); lastRebuild = DateTime.MinValue;
             Fire();
-            var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = !SpaceMode;
+            var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = FoldersFirst;
             if (Kind == "mtp" && !IsSearch)
             {
                 // 1.3: a phone / camera folder - rows show up as the device answers (it can be slow); no watcher
@@ -445,7 +449,7 @@ namespace HallowFiles
             // entries that came in through AddBatch are the same objects (the batches were copies of the walker's lists)
             all = sorted; byName = dict;
             Loading = false; Error = err; FullMs = clock.Elapsed.TotalMilliseconds;
-            if (sortKey != Sort || desc != Desc || foldersFirst != !SpaceMode) Rebuild();
+            if (sortKey != Sort || desc != Desc || foldersFirst != FoldersFirst) Rebuild();
             else
             {
                 var list = new List<FileEntry>(sorted.Count);
@@ -514,7 +518,7 @@ namespace HallowFiles
         {
             var list = new List<FileEntry>(all.Count);
             foreach (var e in all) if (Passes(e)) list.Add(e);
-            list.Sort(Sorter.For(Sort, Desc, !SpaceMode));
+            list.Sort(Sorter.For(Sort, Desc, FoldersFirst));
             lastRebuild = DateTime.UtcNow;
             View.ResetTo(list);
             var h = ViewReset; if (h != null) h();
@@ -564,7 +568,7 @@ namespace HallowFiles
         // name -> what's there now (null = gone). Small batches change the view in place; big ones rebuild it.
         public void Apply(List<KeyValuePair<string, FileEntry>> changes)
         {
-            var cmp = Sorter.For(Sort, Desc, !SpaceMode);
+            var cmp = Sorter.For(Sort, Desc, FoldersFirst);
             bool rebuild = changes.Count > 400;
             foreach (var c in changes)
             {

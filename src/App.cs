@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.3";
+        public const string Version = "1.4";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -164,8 +164,49 @@ namespace HallowFiles
             if (!Paths.TestMode && (!DateTime.TryParse(S.LastUpdateCheck, out lastCheck) || (DateTime.Now - lastCheck).TotalHours > 20)) CheckForUpdate(false);
             ShowCrashNotice();
             RefreshDevicesSoon();   // 1.3: phones and cameras for the sidebar
+            // 1.4: Recycle Bin auto-clean (only when turned on): a look 3 minutes after start, then every 30 minutes - it runs at
+            // most once a day and never while a game is running (developer tests never start this timer)
+            if (!Paths.TestMode && !SnapMode)
+            {
+                autoCleanTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+                autoCleanTimer.Tick += (s, e) => { autoCleanTimer.Interval = TimeSpan.FromMinutes(30); AutoCleanTick(); };
+                autoCleanTimer.Start();
+            }
         }
         void Show(MainWindow w) { Windows.Add(w); w.Show(); LastActive = w; WriteStatus(false); }
+
+        // ================================================================ 1.4: Recycle Bin auto-clean
+        DispatcherTimer autoCleanTimer; bool autoCleanBusy;
+        public Func<bool> GameBusy = GameCheck.Busy;   // tests set it
+        // turned on just now: the first look in a minute (not at once)
+        public void AutoCleanSoon() { if (autoCleanTimer != null && S.AutoClean) { autoCleanTimer.Stop(); autoCleanTimer.Interval = TimeSpan.FromMinutes(1); autoCleanTimer.Start(); } }
+        // the timer's look: listing and deleting run on a worker (STA, for the shell); the result comes back here
+        void AutoCleanTick()
+        {
+            var now = DateTime.UtcNow;
+            if (autoCleanBusy || !AutoClean.Due(S.AutoClean, S.AutoCleanLast, now) || GameBusy()) return;
+            autoCleanBusy = true; var bin = Bin; int days = S.AutoCleanDays; var busy = GameBusy;
+            var t = new Thread(() =>
+            {
+                AutoCleanResult r; try { r = AutoClean.Run(bin, days, now, busy); } catch (Exception e) { r = new AutoCleanResult { Ran = true, Error = e.Message, Note = "Recycle Bin auto-clean didn't finish: " + e.Message }; }
+                ui.BeginInvoke(new Action(() => { autoCleanBusy = false; AutoCleanDone(r, now); }));
+            }) { IsBackground = true, Name = "recycle bin auto-clean", Priority = ThreadPriority.BelowNormal };
+            t.SetApartmentState(ApartmentState.STA); t.Start();
+        }
+        // tests: the same rules, on this thread (Due -> game check -> run -> remember)
+        public AutoCleanResult AutoCleanCheck(DateTime nowUtc)
+        {
+            if (!AutoClean.Due(S.AutoClean, S.AutoCleanLast, nowUtc)) return null;
+            var r = AutoClean.Run(Bin, S.AutoCleanDays, nowUtc, GameBusy);
+            AutoCleanDone(r, nowUtc); return r;
+        }
+        void AutoCleanDone(AutoCleanResult r, DateTime nowUtc)
+        {
+            if (r == null || !r.Ran) return;   // skipped for a game: the next look tries again
+            S.AutoCleanLast = AutoClean.Stamp(nowUtc); S.AutoCleanNote = r.Note; SaveSettingsSoon();
+            if (r.Count > 0 || r.Error != null) Flash(r.Error != null ? "triangle-exclamation" : "trash", r.Note, 5);
+            foreach (var w in Windows) foreach (var p in w.Panes) if (p.Kind == "recycle") p.Refresh();
+        }
 
         // a folder (or file) given on the command line / over the pipe; anything that isn't a real folder goes to Explorer
         public string OpenArg(string arg, bool newWindow)

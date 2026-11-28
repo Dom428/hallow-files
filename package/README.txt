@@ -1,9 +1,21 @@
-HALLOW FILES 1.3 - a faster file manager for Windows 11
+HALLOW FILES 1.4 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.4 - A BETTER RECYCLE BIN
+- Filter the Recycle Bin: type a name, or choose when it was deleted (today, this week, older), what kind (pictures, video,
+  documents, archives, folders...), how big, and which drive or folder it came from. Sort by date deleted, size or original place.
+- Preview deleted files in the preview pane or with Space (quick look) - without restoring them.
+- Restore to...: put deleted items into a folder you choose instead of where they came from.
+- Undo last delete (Ctrl+Shift+Z): brings back the last thing you deleted - also from Explorer. It shows what will come back first.
+- Big deletes ask first: moving more than 1,000 items or 10 GB to the Recycle Bin from Hallow Files shows how much (Settings).
+- Auto-clean (off unless you turn it on, Settings): empties items deleted more than 30 days ago, at most once a day, never while
+  you're playing a game, and never anything newer. It tells you what it removed.
+- The top of the Recycle Bin shows how many items and how much space each drive's bin holds, and Windows' limit for it.
+- All of it is in the Ctrl+K command box too.
 
 NEW IN 1.3
 - Phones and cameras: plug one in (unlocked, "File transfer") and it shows under PHONES AND CAMERAS in the sidebar. Browse it,
@@ -54,7 +66,7 @@ NEW IN 1.1
 KEYS (like Explorer)
   F2 rename (several selected: bulk rename)   Ctrl+Shift+N new folder   Alt+Enter properties   Ctrl+C / X / V
   Delete / Shift+Delete   Enter open   Backspace up   Alt+Left / Right back / forward   Ctrl+L address bar
-  Ctrl+E or Ctrl+F filter / search   Ctrl+T / Ctrl+W tabs   Ctrl+N new window   F4 dual pane   Alt+P preview   Ctrl+Z undo   Ctrl+K commands
+  Ctrl+E or Ctrl+F filter / search   Ctrl+T / Ctrl+W tabs   Ctrl+N new window   F4 dual pane   Alt+P preview   Ctrl+Z undo   Ctrl+Shift+Z undo last delete   Ctrl+K commands
   Space quick look
 
 OPEN FOLDERS WITH HALLOW FILES (optional)

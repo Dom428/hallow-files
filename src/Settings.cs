@@ -125,6 +125,14 @@ namespace HallowFiles
         // ---- 1.3
         [DataMember] public List<Workspace> Workspaces;      // saved sets of tabs (both panes), by name
         [DataMember] public long DupesMinSize = 1;           // find duplicates: files smaller than this are left out (bytes)
+        // ---- 1.4: the Recycle Bin
+        [DataMember] public bool BigDeleteWarn = true;       // ask before Hallow moves more than BigDeleteItems items / BigDeleteGB to the bin
+        [DataMember] public int BigDeleteItems = 1000;
+        [DataMember] public double BigDeleteGB = 10;
+        [DataMember] public bool AutoClean;                  // empty bin items deleted more than AutoCleanDays ago (off unless you turn it on)
+        [DataMember] public int AutoCleanDays = 30;
+        [DataMember] public string AutoCleanLast;            // the last run (UTC, ISO) - at most once a day
+        [DataMember] public string AutoCleanNote;            // what it removed then (one line)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -137,7 +145,7 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
@@ -145,6 +153,9 @@ namespace HallowFiles
             if (Workspaces == null) Workspaces = new List<Workspace>();
             Workspaces = Workspaces.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name) && x.Panes != null && x.Panes.Count > 0).GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).Take(50).ToList();
             if (DupesMinSize < 0) DupesMinSize = 1;
+            if (BigDeleteItems < 1) BigDeleteItems = 1000;
+            if (BigDeleteGB <= 0 || double.IsNaN(BigDeleteGB) || double.IsInfinity(BigDeleteGB)) BigDeleteGB = 10;
+            if (AutoCleanDays < 1 || AutoCleanDays > 3650) AutoCleanDays = 30;
             if (RecentFiles == null) RecentFiles = new List<string>();
             RecentFiles = RecentFiles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             if (FolderViews == null) FolderViews = new Dictionary<string, FolderView>(StringComparer.OrdinalIgnoreCase);

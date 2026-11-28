@@ -10,6 +10,51 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.4 - a better Recycle Bin
+
+- **Search and filter the Recycle Bin**: type in the filter box to narrow by name, and pick from the bar at the top of the view -
+  **when** it was deleted (today = since midnight, this week = the last 7 days, older than a week), **what kind** (pictures, video,
+  music and audio, documents, archives, folders), **how big** (under 1 MB, 1 - 100 MB, 100 MB - 1 GB, over 1 GB) and **where from**
+  (each drive or share the items came from, then the folders most items came from). Filters combine; "Clear filters" shows everything
+  again. **Sort** by date deleted (newest or oldest first), size (biggest first - folders are sorted with files here, by the size
+  Windows reports for them), original location, name or type - from the bar or the column headers.
+- **Preview and quick look** for deleted items (the preview pane, or **Space**): pictures, text and code, video / audio (paused and
+  muted), zips' contents, PDFs / Office files through Windows' preview handlers, and a deleted folder's contents. They're read straight
+  from the bin's own copy - the item's **`$R` file**, which is the shell item's parsing path (`C:\$Recycle.Bin\<SID>\$R....ext`) -
+  opened **read only** (`FileAccess.Read`, sharing read / write / delete, never a write handle). Nothing is restored to show it.
+- **Restore to...** (bar button, right-click - including "Restore to the other pane" in dual pane - and the palette): the selected
+  items go into a folder you choose, under their original names. **How**: Hallow takes the bin's **own shell items** (children of the
+  Recycle Bin folder `::{645FF040-...}`, matched by parsing name *and* date deleted) and moves them with `IFileOperation::MoveItem` into
+  the folder, passing each item's original name. That is what Explorer does when you drag an item out of the Recycle Bin, and Windows
+  treats it as a restore: the Recycle Bin's own shell folder handles the move, so the item's `$R` data lands under its real name and its
+  `$I` record is removed by Windows - the bin stays consistent. Windows' own dialogs handle name clashes ("Replace or skip"), elevation
+  and progress, and Explorer's undo record is added (`FOFX_ADDUNDORECORD`). The alternatives were turned down: the shell's Restore
+  followed by a second move would first put things back in their old folder (clashing with what's there now, and recreating folders
+  that were deleted), and moving the raw `$R` file and deleting its `$I` record by hand would be Hallow editing Windows' private bin
+  format. Hallow never writes, moves or deletes anything inside `$Recycle.Bin` itself.
+- **Undo last delete** (**Ctrl+Shift+Z**, the bar's "Undo delete", right-click in the bin, or the palette - from any folder): the
+  newest items in the Recycle Bin that were deleted together - the newest one and every item deleted within **5 seconds** of the one
+  before it, so a long delete of many files is one batch - come back to where they were deleted from (Windows' own Restore verb). It
+  works for **items deleted in Explorer** or any other app too, because it reads the bin, not Hallow's history. First it **shows what
+  will come back** (names, original folders, total size, how long ago) and does nothing unless you choose Restore.
+- **Big-delete warning**: when Hallow itself is about to move **more than 1,000 items or 10 GB** to the Recycle Bin (Delete key, the
+  menu, the palette; everything inside selected folders counts, links / junctions not followed, counting stops after 1.5 s and then says
+  "at least"), it asks first with the count and size. Small deletes never ask. Both limits and the warning itself are in Settings >
+  General > RECYCLE BIN (and the palette). Shift+Delete isn't affected (Windows asks for that).
+- **Auto-clean (opt-in, off by default)**: "Empty items deleted more than **30** days ago" (days configurable). It runs **at most once
+  a day** (not again within 24 hours), only while Hallow Files is open (a first look 3 minutes after it starts, then every 30
+  minutes), **never while a game is running** (the same check as Find duplicates, asked before listing and again just before
+  deleting - a skipped run tries again later), and only picks items **strictly older** than the limit by their date deleted - anything
+  newer, or without a date, is never touched. It deletes exactly those items with the shell's own delete of each bin item
+  (`IFileOperation::DeleteItem` on the bin's shell items, matched by parsing name and date deleted, no dialogs) and shows a one-line
+  note of what it removed (also kept in Settings and the bin's bar).
+- **Per-drive sizes** at the top of the Recycle Bin view: items and size for each drive (and network share) the bin holds, with
+  **Windows' maximum size** for that drive's bin when it can be read (`HKCU\...\Explorer\BitBucket\Volume\{volume GUID}` -
+  `MaxCapacity`, read only) and a small bar of how full it is; a drive whose bin is turned off ("remove files immediately") says so.
+- **Palette (Ctrl+K)**: Undo last delete, Restore Recycle Bin items to..., Open the Recycle Bin, "Recycle Bin: deleted today / this
+  week / older than a week / only pictures / video / ... / over 100 MB / clear filters", "Recycle Bin: sort newest deleted first /
+  biggest first / by original location", and the auto-clean and big-delete settings.
+
 ## What's new in 1.3
 
 - **Phones and cameras (MTP / PTP)**, read only: connected devices show under **PHONES AND CAMERAS** in the sidebar (and the Home
@@ -275,6 +320,7 @@ How:
 | Ctrl+Shift+C | copy path |
 | Ctrl+Shift+6 / Ctrl+Shift+2 | details / icons view |
 | Ctrl+Z | undo the last rename / move / copy / new folder |
+| Ctrl+Shift+Z | undo last delete (1.4): the newest items deleted together come back from the Recycle Bin - shown first |
 | Esc | clear the filter, leave a search, clear the selection |
 | Ctrl+K | command palette (1.3): every action, setting, tag, workspace and place |
 
@@ -337,9 +383,21 @@ tests this is only ever exercised against a fake registry.
   the `OneDrive*` environment variables) - other providers' folders show online-only / pinned states but no plain check. No
   other overlay icons (Git / Dropbox badges). "Always keep" / "Free up space" are the provider's own menu entries, so they're
   only there when the provider's shell extension offers them.
-- **Recycle Bin**: restoring or emptying is Windows' own work (the items' Restore verb, `SHEmptyRecycleBin`); there's no live
-  update while it's open (F5 refreshes; it also refreshes after Restore / Empty / the right-click menu). Items can't be opened
-  or previewed from there (restore them first), and searches don't include it.
+- **Recycle Bin**: restoring or emptying is Windows' own work (the items' Restore verb, `IFileOperation` on the bin's own items,
+  `SHEmptyRecycleBin`); there's no live update while it's open (F5 refreshes; it also refreshes after Restore / Restore to / Undo
+  last delete / Empty / the right-click menu / auto-clean). Items can be previewed (1.4) but not opened from there (restore them
+  first), and searches (Enter) don't include it - the filter box and the bar's filters do.
+- **Recycle Bin 1.4 limits**: the bin's restore / delete paths (Restore to..., Undo last delete, auto-clean) were **never run
+  against the real Recycle Bin during development** - on purpose: every rule was tested on a fake bin with real `$R` / `$I` files in
+  the test folder, and the real bin was only listed once, read only (counts). Restore to... relies on the Recycle Bin's shell folder
+  accepting a move of its items (as it does for a drag out in Explorer). "Undo last delete" knows *when* things were deleted, not
+  *who* deleted them, so it brings back the newest batch whoever made it, and two separate deletes less than 5 seconds apart count as
+  one (the confirmation lists them). Items deleted on a network share or a drive with its bin turned off never reach the bin, so they
+  can't come back. The big-delete warning covers Hallow's own deletes only (not Explorer's, and not Find duplicates, which asks
+  anyway), and a huge folder is counted for at most 1.5 s ("at least ..."). Auto-clean needs Hallow Files open, uses the Recycle
+  Bin's dates (a clock change can shift them), and won't run more than once in 24 hours even if you change the days. Windows' maximum
+  size is shown only where the registry has a value for that volume; network shares show none. Previews of big deleted files follow
+  the usual preview rules (text: the first 256 KB, quick look 512 KB).
 - **Dimensions / Duration** come from Windows' property handlers: types Windows has no handler for stay blank, and sorting by them
   only orders rows whose values have been read (rows that have been on screen).
 - **No Windows 11 compact context menu** - that menu isn't public API; Hallow Files shows the full menu ("Show more options").
@@ -348,8 +406,8 @@ tests this is only ever exercised against a fake registry.
   Explorer's full property list, and no grouping. View memory is per folder path (a renamed or moved folder starts fresh).
 - **Drops of virtual files** (Outlook attachments, items dragged out of a zip in Explorer, phone photos) aren't accepted - only
   real files (`CF_HDROP`). Pasting them works through the shell's own paste.
-- **Undo** covers what Hallow Files did in this session; a delete is undone from the Recycle Bin (or Explorer's own Ctrl+Z,
-  which sees Hallow's operations thanks to `FOFX_ADDUNDORECORD`).
+- **Undo** (Ctrl+Z) covers what Hallow Files did in this session; a delete is undone with **Undo last delete** (Ctrl+Shift+Z, 1.4),
+  from the Recycle Bin, or Explorer's own Ctrl+Z, which sees Hallow's operations thanks to `FOFX_ADDUNDORECORD`.
 - **Preview handlers** depend on what's installed (Office for Word / Excel / PowerPoint, Edge or a PDF reader for PDFs) and are
   hosted out of process only; a handler that only works in-process is not used. They can't be shown in `--snap` pictures.
 - **Search** matches names only (not file contents or properties); the Hallow Find index can be a few minutes behind (results
@@ -382,6 +440,9 @@ tests this is only ever exercised against a fake registry.
   workspaces (1.3: the folders of their tabs). Phone folders aren't added to recent folders.
 - Phones (1.3): files copied off a device go through `%TEMP%\HallowFiles\stage` (removed as soon as the copy is done) and are
   opened / previewed from `%TEMP%\HallowFiles\open`; nothing is written to the device. `status.json` gets no device count or name.
+- Recycle Bin (1.4): previews read the bin's `$R` copies read only; Windows' maximum bin sizes are read from the registry, never
+  written. Auto-clean is off until you turn it on, and its last run and one-line note are kept in `settings.json`
+  (`AutoCleanLast`, `AutoCleanNote` - a count and a size, no names).
 - Git (1.3) and 7-Zip (1.3) are only run locally, read only for git (`status`), with Hallow's own arguments - never a shell.
 - Files opened from inside a zip are temp copies in `%TEMP%\HallowFiles\open` (removed after two days); extraction and
   compression staging (`%TEMP%\HallowFiles\stage`) is removed file by file as soon as the copy is done.
@@ -391,7 +452,16 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 315 checks (1.3: `tests\FilesTests13.cs` - phones through a **fake** device
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 395 checks (1.4: `tests\FilesTests14.cs` - every Recycle Bin rule on a
+  **fake** bin whose `$R` files and `$I` records (Windows' version-2 layout) are made in the test folder: the when / kind / size / from
+  filters, the From choices, sorting by date deleted / size / original location in the view; the preview pane and quick look reading a
+  fake `$R` text file, picture and folder - and that nothing was restored, the `$R` file is unchanged and no handle is left open;
+  Restore to... into a test folder (original names, a clash kept as "a (2).txt", `$R` and `$I` gone, only the selection moved, a phone
+  path and a cancelled picker refused); Undo last delete's batch rule, its confirmation (No restores nothing) and the restore back to the
+  original folders; the big-delete measure (a generated folder, exactly-at-the-limit isn't big, "at least" on a timeout) and the
+  Delete flow through a **fake** file-operation engine; auto-clean's choice (strictly older, never newer or undated, configurable
+  days), once a day, a game before listing and just before deleting; per-drive sums with Windows' max; the palette's new commands and
+  the settings' defaults. 1.3: `tests\FilesTests13.cs` - phones through a **fake** device
   layer: browse, storages, unsafe names, thumbnails, temp copies, Copy to PC through the real `IFileOperation`, a folder with
   everything inside, Replace / Skip / Keep both, stopping, F5 from a phone, and that the device layer has no write call; the palette's
   fuzzy ranking, shortcuts and running commands; the 7-Zip `-slt` parser (plus a real `7z.exe` run on an archive made in the test
@@ -410,14 +480,17 @@ tests this is only ever exercised against a fake registry.
   shell menu verbs are never invoked; the clipboard is never touched; cleanup deletes file by file.
   `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only). `FilesTests.exe --probe-mtp` looks
   once at the real connected portable devices, read only (opened with GENERIC_READ), and prints counts and kinds only - never a
-  device or file name.
+  device or file name. `FilesTests.exe --probe-bin` (1.4) lists the real Recycle Bin once, read only, and prints counts, sizes and
+  how many drives have a readable maximum - never a name; nothing is restored, emptied, deleted or opened.
 - `HallowFiles.exe --snap <folder>`: every view in dark and light at 1280 and 900 px from made-up folders (1.2 adds tags in details
   and icons view with the sidebar's TAGS, the compare window and the resize dialog; generated pictures
   as thumbnails) - details, icons, dual pane, preview (text, image), progress panel, Home, bulk rename, Settings (general,
   "Open folders with Hallow Files"); 1.1 adds a zip browsed as a folder, the cloud Status column, the Dimensions / Duration
   columns, quick look (picture, text) and the Recycle Bin view; 1.3 adds a phone's camera folder (icons with thumbnails, and details
   with the preview), the command palette, a .7z browsed through 7-Zip, the Git column, a video in the preview pane, the WORKSPACES /
-  PHONES AND CAMERAS sidebar sections and the duplicates window.
+  PHONES AND CAMERAS sidebar sections and the duplicates window; 1.4 adds the Recycle Bin with its bar (per-drive sizes, filters,
+  sort, auto-clean note) and a deleted picture in the preview pane, the bin filtered, quick look on a deleted item, the palette's
+  Recycle Bin commands, the Undo last delete and big-delete confirmations, and the whole General settings page.
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws

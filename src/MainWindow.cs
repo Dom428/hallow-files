@@ -357,6 +357,8 @@ namespace HallowFiles
             if (ActivePane.Kind != "fs" && ActivePane.Selected.Count > 0) { ReadOnlyHere(); return; }
             var paths = SelectedPaths; if (paths.Count == 0 || !InFolder) return;
             var p = ActivePane; int idx = p.List.SelectedIndex;
+            // 1.4: a lot at once goes to the bin only after a clear confirmation (never asked for small deletes)
+            if (!permanently && !ConfirmBigDelete(paths)) return;
             c.Ops.Start(new OpRequest { Kind = permanently ? OpKind.DeletePermanently : OpKind.Recycle, Sources = paths, Owner = Hwnd }, r =>
             {
                 // keep the cursor where it was (like Explorer)
@@ -552,7 +554,14 @@ namespace HallowFiles
         void RecycleMenu(Pane p, List<FileEntry> sel)
         {
             var extra = new List<MenuAction>();
-            if (sel.Count > 0) extra.Add(new MenuAction("Restore", () => RestoreSelected(p)));
+            if (sel.Count > 0)
+            {
+                extra.Add(new MenuAction("Restore", () => RestoreSelected(p)));
+                extra.Add(new MenuAction("Restore to...", () => RestoreSelectedTo(p, null)));
+                var other = OtherPane; if (other != null && other.InRealFolder && other.Active.Loc.Query == null) { var dest = other.CurrentFolder; extra.Add(new MenuAction("Restore to the other pane (" + Places.Pretty(dest) + ")", () => RestoreSelectedTo(p, dest))); }
+                extra.Add(new MenuAction("Quick look\tSpace", () => QuickLookToggle()));
+            }
+            extra.Add(new MenuAction("Undo last delete\tCtrl+Shift+Z", UndoLastDelete));
             extra.Add(new MenuAction("Empty Recycle Bin...", () => EmptyRecycleBin(p)));
             extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
             var names = sel.Select(e => e.Tag as string).Where(x => x != null).ToList();
@@ -599,6 +608,81 @@ namespace HallowFiles
             var err = c.Bin.Restore(sel, this);
             c.Flash(err == null ? "trash-can-arrow-up" : "triangle-exclamation", err ?? "Restored " + Fmt.Count(sel.Count, "item") + " to where they were deleted from.", 3);
             p.Refresh();
+        }
+        // ================================================================ 1.4: restore to, undo last delete, big deletes, filters
+        public Func<string, bool> ConfirmHook;     // tests: answers Hallow's own confirmations (gets the heading); null = ask (always yes in test mode)
+        public Func<string> PickFolderHook;        // tests: the folder "Restore to..." would get from the folder picker
+        public string LastConfirm;                 // tests: the last confirmation's heading
+        bool Confirm(ConfirmList dlg, string heading)
+        {
+            LastConfirm = heading;
+            if (ConfirmHook != null) { dlg.Close(); return ConfirmHook(heading); }
+            if (Paths.TestMode || Snap.On) { dlg.Close(); return true; }
+            return dlg.ShowDialog() == true;
+        }
+        public bool ConfirmBigDelete(List<string> paths)
+        {
+            if (!c.S.BigDeleteWarn) return true;
+            var size = BigDelete.Measure(paths, 1500);
+            if (!BigDelete.IsBig(size, c.S.BigDeleteItems, c.S.BigDeleteGB)) return true;
+            var dlg = ConfirmList.ForBigDelete(size, paths.Count, this);
+            return Confirm(dlg, "Move " + BigDelete.Text(size) + " to the Recycle Bin?");
+        }
+        // the selected bin items into a folder you choose (or dest) - through the bin's own shell items, so Windows treats it as a restore
+        public void RestoreSelectedTo(Pane p, string dest)
+        {
+            if (p == null || p.Kind != "recycle") { c.Flash("trash-can-arrow-up", "Open the Recycle Bin and select what to restore.", 2.5); return; }
+            var sel = p.Selected; if (sel.Count == 0) { c.Flash("trash-can-arrow-up", "Select what to restore.", 2); return; }
+            if (dest == null)
+            {
+                if (PickFolderHook != null) dest = PickFolderHook();
+                else if (!Paths.TestMode && !Snap.On)
+                    using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Restore " + Fmt.Count(sel.Count, "item") + " from the Recycle Bin to:", ShowNewFolderButton = true, SelectedPath = Places.DownloadsPath ?? "" })
+                        if (fb.ShowDialog() == System.Windows.Forms.DialogResult.OK) dest = fb.SelectedPath;
+                if (dest == null) return;
+            }
+            if (MtpPath.Is(dest) || ZipPath.IsZip(dest) || RecycleBin.Is(dest) || !Directory.Exists(dest)) { c.Flash("folder-open", "Choose a folder on a drive.", 2.5); return; }
+            var err = c.Bin.RestoreTo(sel, dest, this);
+            c.Flash(err == null ? "trash-can-arrow-up" : "triangle-exclamation", err ?? "Restored " + Fmt.Count(sel.Count, "item") + " to " + Places.Pretty(dest) + ".", 3);
+            RefreshBinViews();
+            foreach (var pane in Panes) if (pane.InRealFolder && string.Equals(pane.CurrentFolder, dest, StringComparison.OrdinalIgnoreCase)) pane.SelectWhenThere(sel.Select(e => e.Name), null);
+        }
+        void RefreshBinViews() { foreach (var w in c.Windows.Concat(new[] { this }).Distinct()) foreach (var pane in w.Panes) if (pane.Kind == "recycle") pane.Refresh(); }
+        public int UndoRuns;   // tests: finished undo-last-delete runs
+        // the newest items deleted together (here or in Explorer) come back to where they were deleted from, after showing what
+        public void UndoLastDelete()
+        {
+            var bin = c.Bin;
+            var t = new System.Threading.Thread(() =>
+            {
+                List<FileEntry> all = null; string err = null;
+                try { all = bin.List(); } catch (Exception e) { err = e.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (err != null) { c.Flash("triangle-exclamation", "Couldn't read the Recycle Bin: " + err, 4); return; }
+                        var batch = UndoDelete.LastBatch(all, UndoDelete.GapSeconds);
+                        if (batch.Count == 0) { c.Flash("rotate-left", "The Recycle Bin is empty - nothing to bring back.", 2.5); return; }
+                        var dlg = ConfirmList.ForUndo(batch, DateTime.UtcNow, this);
+                        if (!Confirm(dlg, "Bring back " + Fmt.Count(batch.Count, "item") + "?")) return;
+                        var e2 = bin.Restore(batch, this);
+                        c.Flash(e2 == null ? "trash-can-arrow-up" : "triangle-exclamation", e2 ?? "Brought back " + Fmt.Count(batch.Count, "item") + " to where they were deleted from.", 3);
+                        RefreshBinViews();
+                    }
+                    finally { UndoRuns++; }
+                }));
+            }) { IsBackground = true, Name = "undo last delete" };
+            t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start();
+        }
+        // the palette's Recycle Bin filters: opens the bin here if needed, then changes its filter
+        public void ShowBin(Action<Tab> change)
+        {
+            var p = ActivePane;
+            if (p.Kind != "recycle") p.Navigate(RecycleBin.Key);
+            if (p.Active == null) return;
+            change(p.Active);
+            p.ApplyBinFilter();
         }
         public void EmptyRecycleBin(Pane p)
         {
@@ -716,6 +800,15 @@ namespace HallowFiles
             act("Save tabs as a workspace...", null, "briefcase", "both panes, by name", () => SaveWorkspaceAsk());
             act("Restore Recycle Bin items", null, "trash-can-arrow-up", null, () => RestoreSelected(ActivePane));
             act("Empty Recycle Bin", null, "trash", "asks first", () => EmptyRecycleBin(ActivePane));
+            // 1.4: the Recycle Bin
+            act("Undo last delete", "Ctrl+Shift+Z", "rotate-left", "restore the newest deleted items - Explorer's too; shows them first", UndoLastDelete);
+            act("Restore Recycle Bin items to...", null, "folder-open", "into a folder you choose", () => RestoreSelectedTo(ActivePane, null));
+            act("Open the Recycle Bin", null, "trash-can", null, () => ActivePane.Navigate(RecycleBin.Key));
+            foreach (var wk in BinFilter.WhenKeys.Skip(1)) { var k = wk; act("Recycle Bin: " + BinFilter.WhenLabel(k).ToLowerInvariant(), null, "filter", "filter the Recycle Bin", () => ShowBin(t => t.BinFilter.When = k)); }
+            foreach (var kk in BinKinds.Keys.Skip(1)) { var k = kk; act("Recycle Bin: only " + BinKinds.Label(k).ToLowerInvariant(), null, "filter", "filter the Recycle Bin", () => ShowBin(t => t.BinFilter.Kind = k)); }
+            act("Recycle Bin: over 100 MB", null, "filter", "filter the Recycle Bin", () => ShowBin(t => t.BinFilter.Size = "large"));
+            act("Recycle Bin: clear filters", null, "filter", null, () => ShowBin(t => { t.BinFilter.Clear(); ActivePane.FilterBox.Text = ""; }));
+            foreach (var sk in new[] { new[] { "date", "1", "newest deleted first" }, new[] { "size", "1", "biggest first" }, new[] { "folder", "0", "by original location" } }) { var s3 = sk; act("Recycle Bin: sort " + s3[2], null, "arrow-down-wide-short", null, () => { ShowBin(t => { }); ActivePane.SetSort(s3[0], s3[1] == "1"); }); }
             act("Settings", null, "gear", null, () => c.OpenSettings(this, null));
             act("Settings: Open folders with Hallow Files", null, "folder-open", null, () => c.OpenSettings(this, "default"));
             act("About Hallow Files / check for updates", null, "circle-info", null, () => c.OpenSettings(this, "about"));
@@ -729,6 +822,8 @@ namespace HallowFiles
             set("Remember each folder's view", c.S.RememberFolderViews, v => c.S.RememberFolderViews = v);
             set("Open zip / 7z / rar files as folders", c.S.OpenZipsInside, v => c.S.OpenZipsInside = v);
             set("Use Windows' preview handlers", c.S.PreviewHandlers, v => c.S.PreviewHandlers = v);
+            set("Ask before big deletes (over " + c.S.BigDeleteItems.ToString("N0") + " items or " + c.S.BigDeleteGB.ToString("0.#") + " GB)", c.S.BigDeleteWarn, v => c.S.BigDeleteWarn = v);
+            set("Recycle Bin auto-clean (items older than " + Fmt.Count(c.S.AutoCleanDays, "day") + ")", c.S.AutoClean, v => { c.S.AutoClean = v; c.AutoCleanSoon(); });
             l.Add(new PaletteCommand { Title = "Look: light", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Light; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: dark", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Dark; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: follow Hallow", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Follow; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
@@ -851,6 +946,7 @@ namespace HallowFiles
             if (ctrl && key == Key.C) { CutCopy(false); e.Handled = true; return; }
             if (ctrl && key == Key.X) { CutCopy(true); e.Handled = true; return; }
             if (ctrl && key == Key.V) { Paste(); e.Handled = true; return; }
+            if (ctrl && shift && key == Key.Z) { UndoLastDelete(); e.Handled = true; return; }   // 1.4
             if (ctrl && key == Key.Z) { Undo(); e.Handled = true; return; }
             if (ctrl && shift && (key == Key.D2 || key == Key.D3 || key == Key.D1)) { p.SetView("icons"); UpdateToolbar(); e.Handled = true; return; }
             if (ctrl && shift && key == Key.D6) { p.SetView("details"); UpdateToolbar(); e.Handled = true; return; }

@@ -2,6 +2,7 @@
 // Files" (explained, and only ever changed by the button you press - with Undo), About (version, updates, crash reports).
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -88,6 +89,35 @@ namespace HallowFiles
             prev.Children.Add(Ui.Switch("Use Windows' preview handlers (PDF, Word, Excel, PowerPoint, ...)", c.S.PreviewHandlers, v => { c.S.PreviewHandlers = v; c.S.Save(); }));
             prev.Children.Add(Ui.Small("They run in their own process, like in Explorer, and only exist when the app that provides them (Office, a PDF reader, Edge) is installed. Images, text, code and media details work without them."));
             sp.Children.Add(Ui.Card(prev));
+            // 1.4: the Recycle Bin
+            var bin = new StackPanel();
+            bin.Children.Add(Ui.Label("RECYCLE BIN"));
+            bin.Children.Add(Ui.Switch("Ask before moving a lot to the Recycle Bin at once", c.S.BigDeleteWarn, v => { c.S.BigDeleteWarn = v; c.S.Save(); }));
+            bin.Children.Add(Row("More than", NumBox(c.S.BigDeleteItems.ToString(CultureInfo.CurrentCulture), s => { int n; if (int.TryParse(s, NumberStyles.Integer, CultureInfo.CurrentCulture, out n) && n >= 1) { c.S.BigDeleteItems = n; c.SaveSettingsSoon(); } }), "items, or more than",
+                NumBox(c.S.BigDeleteGB.ToString("0.##", CultureInfo.CurrentCulture), s => { double g; if (double.TryParse(s, NumberStyles.Float, CultureInfo.CurrentCulture, out g) && g > 0 && g < 1e6) { c.S.BigDeleteGB = g; c.SaveSettingsSoon(); } }), "GB"));
+            bin.Children.Add(Ui.Small("Everything inside folders counts. Only for deletes Hallow Files does itself (Delete key, the menu) - small deletes never ask."));
+            var ac = Ui.Switch("Auto-clean: empty items deleted more than", c.S.AutoClean, v => { c.S.AutoClean = v; c.S.Save(); c.AutoCleanSoon(); }); ac.Margin = new Thickness(0, 12, 0, 0);
+            bin.Children.Add(ac);
+            bin.Children.Add(Row("", NumBox(c.S.AutoCleanDays.ToString(CultureInfo.CurrentCulture), s => { int n; if (int.TryParse(s, NumberStyles.Integer, CultureInfo.CurrentCulture, out n) && n >= 1 && n <= 3650) { c.S.AutoCleanDays = n; c.SaveSettingsSoon(); } }), "days ago", null, null));
+            bin.Children.Add(Ui.Small("Off unless you turn it on. At most once a day while Hallow Files is open, never while a game is running, and only items older than that - anything newer is never touched. It uses Windows' own delete for exactly those Recycle Bin items, then says what it removed." + (string.IsNullOrEmpty(c.S.AutoCleanNote) ? "" : "\nLast run: " + c.S.AutoCleanNote)));
+            sp.Children.Add(Ui.Card(bin));
+            return sp;
+        }
+        static TextBox NumBox(string text, Action<string> changed)
+        {
+            var b = new TextBox { Style = Ui.St("Field"), Text = text, Width = 80, Height = 28, Margin = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            b.TextChanged += (s, e) => changed(b.Text.Trim());
+            return b;
+        }
+        static UIElement Row(string a, TextBox b1, string mid, TextBox b2, string end)
+        {
+            var sp = new WrapPanel { Margin = new Thickness(0, 6, 0, 2) };
+            Func<string, TextBlock> t = s => new TextBlock { Text = s, VerticalAlignment = VerticalAlignment.Center, FontSize = 12.5 };
+            if (!string.IsNullOrEmpty(a)) sp.Children.Add(t(a));
+            sp.Children.Add(b1);
+            if (mid != null) sp.Children.Add(t(mid));
+            if (b2 != null) sp.Children.Add(b2);
+            if (end != null) sp.Children.Add(t(end));
             return sp;
         }
 

@@ -130,6 +130,23 @@ namespace HallowFiles
                     Fill(w.Panes[0], Projects()); w.Panes[0].Active.Model.GitRefreshNow(); w.Panes[0].SetColumns(new List<string> { "git", "date", "type", "size" }); Select(w.Panes[0], "README.md");
                     Snap.Save(w, Path.Combine(dir, "git-column-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
                     GitStatus.FakeRoot = null; GitStatus.FakeStatus = null;
+                    // ---- 1.4: the Recycle Bin - per-drive sizes, filters, the preview of a deleted picture, quick look, the palette
+                    BinFilter.Now = () => T0;
+                    var c4 = Seeded(); var fb = new FakeRecycleBin(); fb.Max[@"C:\"] = 46L << 30; fb.Max[@"D:\"] = 93L << 30; c4.Bin = fb; c4.S.AutoClean = true; c4.S.AutoCleanNote = "removed 14 items (2.1 GB) deleted more than 30 days ago.";
+                    w = Window(c4, RecycleBin.Key, false, true, "details");
+                    Fill(w.Panes[0], Recycled14()); var del = Select(w.Panes[0], "IMG_1999.jpg");
+                    w.Preview.ShowFake(del, Picture(3, 640, 420), null);
+                    Snap.Save(w, Path.Combine(dir, "recycle-bin-14-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    w = Window(c4, RecycleBin.Key, false, false, "details");
+                    Fill(w.Panes[0], Recycled14()); w.Panes[0].Active.BinFilter.When = "week"; w.Panes[0].Active.BinFilter.Kind = "pictures"; w.Panes[0].ApplyBinFilter(); Select(w.Panes[0], "IMG_1999.jpg");
+                    Snap.Save(w, Path.Combine(dir, "recycle-filtered-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    w = Window(c4, RecycleBin.Key, false, false, "details");
+                    Fill(w.Panes[0], Recycled14()); var dq = Select(w.Panes[0], "IMG_1999.jpg");
+                    w.Quick.ShowFake(w.Panes[0], dq, Picture(3, 1200, 800), null);
+                    Snap.Save(w, Path.Combine(dir, "recycle-quicklook-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    w = Window(c4, RecycleBin.Key, false, false, "details");
+                    Fill(w.Panes[0], Recycled14()); w.OpenPalette("recycle");
+                    Snap.Save(w, Path.Combine(dir, "recycle-palette-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
                     // a video in the preview pane (paused, muted)
                     w = Window(c3, Pics, false, true, "details");
                     Fill(w.Panes[0], Photos()); var clip = Select(w.Panes[0], "clip.mp4");
@@ -152,9 +169,16 @@ namespace HallowFiles
                     var dw = new DupesWindow(c, @"C:\Users\you\Pictures", null);
                     var dr = FakeDupes(); Dupes.KeepNewest(dr.Groups); dw.Done(dr);
                     Snap.Save(dw, Path.Combine(dir, "duplicates-" + look + ".png"), 960, 680); dw.Close();
+                    // 1.4: Undo last delete (what comes back) and the big-delete warning
+                    var batch = Recycled14().Take(3).ToList(); foreach (var b in batch) b.Modified = DateTime.UtcNow.AddMinutes(-2).ToFileTimeUtc();
+                    var ud = ConfirmList.ForUndo(batch, DateTime.UtcNow, null);
+                    Snap.Save(ud, Path.Combine(dir, "undo-last-delete-" + look + ".png"), 560, 0); ud.Close();
+                    var bd = ConfirmList.ForBigDelete(new DeleteSize { Items = 48211, Bytes = 23L * 1024 * 1024 * 1024 }, 3, null);
+                    Snap.Save(bd, Path.Combine(dir, "big-delete-" + look + ".png"), 560, 0); bd.Close();
                     var sw = c.OpenSettings(null, "default");
                     Snap.Save(sw, Path.Combine(dir, "settings-default-fm-" + look + ".png"), 860, 760); sw.Go("general");
-                    Snap.Save(sw, Path.Combine(dir, "settings-general-" + look + ".png"), 860, 760); sw.Close();
+                    Snap.Save(sw, Path.Combine(dir, "settings-general-" + look + ".png"), 860, 760);
+                    Snap.Save(sw, Path.Combine(dir, "settings-general-full-" + look + ".png"), 860, 1240); sw.Close();
                 }
             }
             Console.WriteLine("Snapshots in " + dir);
@@ -248,6 +272,15 @@ namespace HallowFiles
             x("old draft.docx", 31200, 0.1, @"C:\Users\you\Documents", false); x("IMG_1999.jpg", 2400000, 2, @"C:\Users\you\Pictures\Lisbon 2026", false);
             x("node_modules", 0, 5, @"C:\Users\you\Documents\Projects\site", true); x("setup (1).exe", 81000000, 9, @"C:\Users\you\Downloads", false);
             x("notes copy.txt", 1200, 14, @"C:\Users\you\Desktop", false); x("Screenshot 2026-11-02.png", 812331, 25, @"C:\Users\you\Hallow Captures\2026-11", false);
+            return l;
+        }
+        // 1.4: more deleted items, from two drives and a share
+        static List<FileEntry> Recycled14()
+        {
+            var l = Recycled(); var f = ShellRecycleBin.Folder;
+            Action<string, long, double, string> x = (n, size, days, from) => { var e = F(f, n, size, days); e.Virtual = true; e.RelFolder = from; e.Tag = "fake:" + n; e.Created = e.Modified; l.Add(e); };
+            x("Elden Ring backup.zip", 4200000000, 41, @"D:\Backups"); x("gameplay 2026-10-30.mp4", 1900000000, 29, @"D:\Videos\Hallow Captures");
+            x("Lease (2).pdf", 812331, 0.3, @"C:\Users\you\Downloads"); x("beach.jpg", 4100000, 0.05, @"C:\Users\you\Pictures\Lisbon 2026"); x("mix.flac", 38000000, 60, @"\\nas\media\Music");
             return l;
         }
         static Controller Seeded()

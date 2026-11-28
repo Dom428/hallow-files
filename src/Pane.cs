@@ -31,6 +31,7 @@ namespace HallowFiles
         public string View = "details", Sort = "name"; public bool Desc;
         public List<string> Columns;                 // besides Name (Cols.All keys); null = not decided yet for this folder
         public SizeColumnJob SizeJob; public bool SpaceMode;
+        public BinFilter BinFilter = new BinFilter();   // 1.4: the Recycle Bin view's filters (per tab)
         public Border Header; public TextBlock HeaderText; public Image HeaderIcon;
         public string Title { get { return Loc.Query != null ? "Search: " + Loc.Query : RecycleBin.Is(Loc.Path) ? "Recycle Bin" : Places.Pretty(Loc.Path); } }
         public string Kind { get { return Loc.IsHome ? "home" : RecycleBin.Is(Loc.Path) ? "recycle" : Model != null ? Model.Kind : MtpPath.Is(Loc.Path) ? "mtp" : ZipPath.IsZip(Loc.Path) ? "zip" : "fs"; } }
@@ -139,7 +140,7 @@ namespace HallowFiles
             var mag = Icons.Make("magnifying-glass", 13, Ui.Res("Muted")); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; filterWrap.Children.Add(mag);
             var hint = new TextBlock { Text = "Filter / search", Foreground = Ui.Res("Muted"), Margin = new Thickness(36, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
             filterWrap.Children.Add(hint);
-            FilterBox.TextChanged += (s, e) => { hint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Active != null && Active.Model != null && Active.Loc.Query == null) Active.Model.Filter = FilterBox.Text; };
+            FilterBox.TextChanged += (s, e) => { hint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Active != null && Active.Model != null && Active.Loc.Query == null) Active.Model.Filter = FilterBox.Text; if (binBar != null) binBar.Sync(); };
             FilterBox.PreviewKeyDown += FilterKey;
             Grid.SetColumn(filterWrap, 2); nav.Children.Add(filterWrap);
             Address = new AddressBar(this);
@@ -318,7 +319,7 @@ namespace HallowFiles
             var fv = c.S.ViewFor(t.Loc.Path);
             if (fv != null) { t.View = fv.View == "icons" ? "icons" : "details"; t.Sort = fv.Sort ?? "name"; t.Desc = fv.Desc; t.Columns = fv.Columns == null ? null : Cols.Clean(fv.Columns); }
             else t.Columns = null;
-            if (t.Kind == "recycle") { t.Sort = t.Sort == "name" || t.Sort == "size" || t.Sort == "type" ? t.Sort : "date"; if (fv == null) { t.Sort = "date"; t.Desc = true; } t.View = "details"; }
+            if (t.Kind == "recycle") { t.Sort = t.Sort == "name" || t.Sort == "size" || t.Sort == "type" || t.Sort == "folder" ? t.Sort : "date"; if (fv == null) { t.Sort = "date"; t.Desc = true; } t.View = "details"; }
         }
         void HeaderClick(object s, RoutedEventArgs e)
         {
@@ -333,6 +334,7 @@ namespace HallowFiles
             Active.Sort = key; Active.Desc = desc;
             if (Active.Model != null) { var keep = SelectedNames(); Active.Model.SetSort(key, desc); Reselect(keep); }
             UpdateHeaders(); w.SaveSessionSoon(); Remember();
+            if (binBar != null) binBar.Sync();
         }
         void UpdateHeaders()
         {
@@ -526,7 +528,8 @@ namespace HallowFiles
                 var m = new FolderModel(t.Loc.Path, Dispatcher) { Sort = t.Sort, Desc = t.Desc, ShowHidden = c.S.ShowHidden, IsSearch = t.Loc.Query != null, SpaceMode = t.SpaceMode, RecycleSource = c.Bin };
                 t.Model = m;
                 var tt = t;
-                m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); } };
+                if (m.Kind == "recycle") m.Extra = e => tt.BinFilter.Passes(e);
+                m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);
@@ -555,11 +558,23 @@ namespace HallowFiles
             ShowBanner(t);
         }
         void ShowSearchColumns(Tab t) { ApplyColumns(); }
+        // 1.4: the Recycle Bin's filters changed (the bar, the palette): the list, the bar and the status line follow
+        public BinBar BinBar { get { return binBar; } }
+        BinBar binBar;
+        public void ApplyBinFilter()
+        {
+            var t = Active; if (t == null || t.Kind != "recycle") return;
+            if (t.Model != null) { var keep = SelectedNames(); t.Model.Rebuild(); Reselect(keep); }
+            if (binBar != null) binBar.Sync();
+            UpdateStatus();
+        }
         // the bar above the list in a zip (read only, Extract all) and in the Recycle Bin (Restore, Empty)
         void ShowBanner(Tab t)
         {
             var kind = t == null ? "home" : t.Kind;
+            binBar = null;
             if (kind != "zip" && kind != "recycle" && kind != "mtp") { banner.Visibility = Visibility.Collapsed; banner.Child = null; return; }
+            if (kind == "recycle") { binBar = new BinBar(w, c, this, t); banner.Child = binBar; banner.Visibility = Visibility.Visible; return; }
             var d = new DockPanel();
             var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
             Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Accent.Brush) }; b.Click += (s, e) => a(); return b; };
@@ -655,7 +670,7 @@ namespace HallowFiles
             var sel = List.SelectedItems.Count;
             string s;
             if (m.IsSearch) s = (m.Loading ? "Searching... " : "") + Fmt.Count(m.View.Count, "result") + (m.SearchCapped ? " (stopped at " + Searcher.MaxResults.ToString("N0") + ")" : "") + (m.SearchVia == "index" ? "  -  from Hallow Find's index" : !m.Loading ? "  -  searched the folders" : "");
-            else if (m.Kind == "recycle") s = (m.Loading ? "Reading the Recycle Bin... " : "") + Fmt.Count(m.View.Count, "item") + " in the Recycle Bin" + (m.Loading ? "" : " (" + Fmt.Size(m.View.Items.Sum(e => e.Size)) + ")") + (m.Filter.Length > 0 ? " match the filter" : "");
+            else if (m.Kind == "recycle") s = (m.Loading ? "Reading the Recycle Bin... " : "") + Fmt.Count(m.View.Count, "item") + " in the Recycle Bin" + (m.Loading ? "" : " (" + Fmt.Size(m.View.Items.Sum(e => e.Size)) + ")") + (m.Filter.Length > 0 || Active.BinFilter.Active ? " match the filters" : "");
             else s = (m.Loading ? (m.Kind == "mtp" ? "Reading the device... " : "Listing... ") : "") + Fmt.Count(m.View.Count, "item") + (m.Filter.Length > 0 ? " match the filter" : "") + (m.Kind == "zip" ? "  -  inside an archive (read only)" : m.Kind == "mtp" ? "  -  on the device (read only)" : "");
             if (sel > 0)
             {
@@ -665,7 +680,7 @@ namespace HallowFiles
             if (Active.SizeJob != null && Active.SizeJob.Running) s += "   working out folder sizes " + Active.SizeJob.Done + " / " + Active.SizeJob.Total;
             status.Text = s;
             if (m.Error != null) overlay.Text = "Hallow Files can't open this folder:\n" + m.Error;
-            else if (!m.Loading && m.View.Count == 0) overlay.Text = m.IsSearch ? "Nothing found for \"" + m.Query + "\"." : m.Filter.Length > 0 ? "Nothing here matches \"" + m.Filter + "\"." : m.Kind == "recycle" ? "The Recycle Bin is empty." : "This folder is empty.";
+            else if (!m.Loading && m.View.Count == 0) overlay.Text = m.IsSearch ? "Nothing found for \"" + m.Query + "\"." : m.Kind == "recycle" && (m.Filter.Length > 0 || Active.BinFilter.Active) ? "Nothing in the Recycle Bin matches these filters." : m.Filter.Length > 0 ? "Nothing here matches \"" + m.Filter + "\"." : m.Kind == "recycle" ? "The Recycle Bin is empty." : "This folder is empty.";
             else overlay.Text = "";
         }
 
