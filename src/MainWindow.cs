@@ -27,7 +27,7 @@ namespace HallowFiles
         public Pane ActivePane;
         readonly Grid body = new Grid(), paneGrid = new Grid();
         readonly ColumnDefinition sideCol, previewCol, previewSplitCol;
-        public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress;
+        public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick;
         ToggleButton dualBtn, previewBtn, sizeBtn, spaceBtn, iconsBtn;
         Button undoBtn;
         public bool ClosingForQuit;
@@ -68,6 +68,7 @@ namespace HallowFiles
             Preview = new PreviewPane(c); Grid.SetColumn(Preview, 4); body.Children.Add(Preview); Preview.Visibility = Visibility.Collapsed;
             Progress = new ProgressPanel(c); Grid.SetColumn(Progress, 2); Grid.SetColumnSpan(Progress, 3); body.Children.Add(Progress);
             Grid.SetRow(body, 1); root.Children.Add(body);
+            Quick = new QuickLook(this, c); Grid.SetRow(Quick, 1); root.Children.Add(Quick);
             Content = root;
 
             var left = AddPane(0);
@@ -130,6 +131,7 @@ namespace HallowFiles
             leftSp.Children.Add(b("clipboard", "Paste (Ctrl+V)", Paste));
             leftSp.Children.Add(b("pen", "Rename (F2)", RenameSelected));
             leftSp.Children.Add(b("wand-magic-sparkles", "Bulk rename... (F2 with several selected)", BulkRenameSelected));
+            leftSp.Children.Add(b("file-zipper", "Compress the selection to a .zip (in this folder)", CompressSelected));
             leftSp.Children.Add(b("trash-can", "Delete - to the Recycle Bin (Del). Shift+Delete deletes permanently (Windows asks first).", () => Delete(Native.ShiftDown)));
             leftSp.Children.Add(sep());
             var sort = b("arrow-down-wide-short", "Sort", null); sort.Click += (s, e) => SortMenu(sort);
@@ -239,9 +241,13 @@ namespace HallowFiles
         // ================================================================ opening
         public void Open(Pane p, List<FileEntry> items, bool newTab)
         {
+            var kind = p.Kind;
+            if (kind == "recycle") { c.Flash("trash-can-arrow-up", "Items in the Recycle Bin open after they're restored (Restore).", 3); return; }
             foreach (var e in items.Take(16))
             {
                 if (e.IsDir) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
+                if (kind == "zip") { c.OpenFromZip(e, this); continue; }
+                if (e.Ext == ".zip" && c.S.OpenZipsInside && !e.Virtual) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
                 if (e.Ext == ".lnk") { var t = Places.LinkTarget(e.FullPath); if (t != null && Directory.Exists(t)) { if (newTab) p.NewTab(t, true); else p.Navigate(t); continue; } }
                 c.ShellOpen(e.FullPath, this);
             }
@@ -249,11 +255,19 @@ namespace HallowFiles
 
         // ================================================================ commands (act on the active pane)
         List<string> SelectedPaths { get { return ActivePane.Selected.Select(e => e.FullPath).ToList(); } }
-        bool InFolder { get { return ActivePane.InFolder && ActivePane.Active.Loc.Query == null; } }
+        bool InFolder { get { return ActivePane.InRealFolder && ActivePane.Active.Loc.Query == null; } }
+        // zips and the Recycle Bin are read only here: say so instead of doing nothing
+        bool ReadOnlyHere()
+        {
+            var k = ActivePane.Kind;
+            if (k == "zip") { c.Flash("file-zipper", "Zips are read only in Hallow Files - extract it first (Extract all), then change the files.", 3); return true; }
+            if (k == "recycle") { c.Flash("trash-can", "The Recycle Bin is read only here: Restore puts items back, Empty deletes them for good.", 3); return true; }
+            return false;
+        }
 
         public void NewFolder()
         {
-            if (!InFolder) return;
+            if (ReadOnlyHere() || !InFolder) return;
             var dir = ActivePane.CurrentFolder; var name = UniqueName(dir, "New folder"); var p = ActivePane;
             c.Ops.Start(new OpRequest { Kind = OpKind.NewFolder, DestFolder = dir, NewNames = new List<string> { name }, Owner = Hwnd, Title = "New folder" }, r =>
             {
@@ -269,13 +283,29 @@ namespace HallowFiles
         }
         public void CutCopy(bool cut)
         {
+            if (ActivePane.Kind == "recycle") { ReadOnlyHere(); return; }
+            if (ActivePane.Kind == "zip")
+            {
+                // copying out of a zip: the selected files are unpacked to Hallow's temp folder and those go on the clipboard
+                if (cut) { ReadOnlyHere(); return; }
+                var sel = ActivePane.Selected; if (sel.Count == 0) return;
+                string zip, inner; if (!ZipPath.Split(ActivePane.CurrentFolder, out zip, out inner)) return;
+                try
+                {
+                    var dir = TempArea.New("open");
+                    var made = ZipBrowse.Extract(zip, sel.Select(e => e.ZipEntry).ToList(), dir, System.Threading.CancellationToken.None, null);
+                    if (made.Count > 0) { FileClipboard.Set(made, false); c.Flash("copy", "Copied " + Fmt.Count(made.Count, "item") + " out of the zip - paste anywhere.", 2); }
+                }
+                catch (Exception e) { c.Flash("triangle-exclamation", "Couldn't copy out of the zip: " + e.Message, 4); }
+                return;
+            }
             var paths = SelectedPaths; if (paths.Count == 0) return;
             FileClipboard.Set(paths, cut);
             c.Flash(cut ? "scissors" : "copy", (cut ? "Cut " : "Copied ") + Fmt.Count(paths.Count, "item") + " - paste here, in another pane, or in Explorer.", 2);
         }
         public void Paste()
         {
-            if (!InFolder) return;
+            if (ReadOnlyHere() || !InFolder) return;
             var dest = ActivePane.CurrentFolder;
             bool cut; var files = FileClipboard.Get(out cut);
             if (files == null || files.Count == 0)
@@ -299,6 +329,7 @@ namespace HallowFiles
         }
         public void Delete(bool permanently)
         {
+            if (ActivePane.Kind != "fs" && ActivePane.Selected.Count > 0) { ReadOnlyHere(); return; }
             var paths = SelectedPaths; if (paths.Count == 0 || !InFolder) return;
             var p = ActivePane; int idx = p.List.SelectedIndex;
             c.Ops.Start(new OpRequest { Kind = permanently ? OpKind.DeletePermanently : OpKind.Recycle, Sources = paths, Owner = Hwnd }, r =>
@@ -310,6 +341,7 @@ namespace HallowFiles
         public void RenameSelected()
         {
             var sel = ActivePane.Selected; if (sel.Count == 0 || !ActivePane.InFolder) return;
+            if (ReadOnlyHere()) return;
             if (sel.Count > 1) { BulkRenameSelected(); return; }
             ActivePane.StartRename(sel[0]);
         }
@@ -322,12 +354,14 @@ namespace HallowFiles
         }
         public void BulkRenameSelected()
         {
-            var sel = ActivePane.Selected; if (sel.Count == 0) return;
+            var sel = ActivePane.Selected; if (sel.Count == 0 || ReadOnlyHere()) return;
             if (ActivePane.Active.Loc.Query == null && sel.Count == 1 && ActivePane.Active.Model.View.Count > 1) sel = ActivePane.Active.Model.View.Items.ToList();   // one selected: offer the whole folder
             var dlg = new BulkRenameWindow(c, sel, this); dlg.Show();
         }
         public void Properties()
         {
+            if (ActivePane.Kind == "recycle") { var names = ActivePane.Selected.Select(e => e.Tag as string).Where(x => x != null).ToList(); if (names.Count > 0 && !Paths.TestMode) ShellMenu.InvokeVerb(this, null, names, "properties"); return; }
+            if (ActivePane.Kind == "zip") { string zip, inner; if (ZipPath.Split(ActivePane.CurrentFolder, out zip, out inner)) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, zip, null); return; }
             var paths = SelectedPaths;
             if (paths.Count == 0) { if (InFolder) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, ActivePane.CurrentFolder, null); return; }
             if (paths.Count == 1) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, paths[0], null);
@@ -348,7 +382,9 @@ namespace HallowFiles
         // dual pane: F5 / F6
         public void ToOtherPane(bool move)
         {
-            var other = OtherPane; if (other == null || !other.InFolder || other.Active.Loc.Query != null) { c.Flash("table-columns", "Open a folder in the other pane first.", 2.5); return; }
+            var other = OtherPane; if (other == null || !other.InRealFolder || other.Active.Loc.Query != null) { c.Flash("table-columns", "Open a folder (not a zip or the Recycle Bin) in the other pane first.", 2.5); return; }
+            if (ActivePane.Kind == "recycle") { ReadOnlyHere(); return; }
+            if (ActivePane.Kind == "zip") { if (move) { ReadOnlyHere(); return; } ExtractSelected(ActivePane, other.CurrentFolder, other); return; }
             var paths = SelectedPaths; if (paths.Count == 0) return;
             var dest = other.CurrentFolder;
             if (c.S.ConfirmDualCopy && !Snap.On && !Paths.TestMode)
@@ -364,6 +400,8 @@ namespace HallowFiles
         {
             var folder = p.CurrentFolder; if (folder == null) return;
             var extra = new List<MenuAction>();
+            if (p.Kind == "zip") { ZipMenu(p, sel); return; }
+            if (p.Kind == "recycle") { RecycleMenu(p, sel); return; }
             if (sel.Count == 0)
             {
                 if (p.Active.Loc.Query == null)
@@ -390,12 +428,120 @@ namespace HallowFiles
             if (sel.Count == 1 && sel[0].IsDir) { var f = sel[0].FullPath; extra.Add(new MenuAction(c.IsPinned(f) ? "Unpin from Home" : "Pin to Home", () => { if (c.IsPinned(f)) c.Unpin(f); else c.Pin(f); })); }
             if (sel.Count > 1) extra.Add(new MenuAction("Bulk rename...", BulkRenameSelected));
             if (p.Active.Loc.Query != null && sel.Count == 1) extra.Add(new MenuAction("Open the folder it's in", () => { p.Navigate(itemFolder); p.SelectWhenThere(new[] { sel[0].Name }, null); }));
-            ShellMenu.Show(this, itemFolder, paths, extra, verb => HandleVerb(p, verb, sel));
+            if (sel.Count == 1 && !sel[0].IsDir && sel[0].Ext == ".zip")
+            {
+                var z = sel[0].FullPath;
+                extra.Add(new MenuAction("Extract all (to a new folder)", () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, Path.GetFileNameWithoutExtension(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
+                extra.Add(new MenuAction("Extract here", () => c.ExtractZip(z, null, itemFolder, null, Hwnd, r => SelectAfter(p, itemFolder, r))));
+                extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with Windows' zip handler" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
+            }
+            if (p.Active.Loc.Query == null) extra.Add(new MenuAction("Compress to .zip", CompressSelected));
+            Func<string, bool> promote = sel.Any(e => e.Cloud != CloudState.None) ? (Func<string, bool>)CloudStatus.IsCloudVerb : null;
+            ShellMenu.Show(this, itemFolder, paths, extra, verb => HandleVerb(p, verb, sel), promote);
+        }
+        void SelectAfter(Pane p, string folder, OpResult r)
+        {
+            if (r != null && r.Ok && string.Equals(p.CurrentFolder, folder, StringComparison.OrdinalIgnoreCase)) p.SelectWhenThere(r.Done.Where(x => x.Value != null).Select(x => Path.GetFileName(x.Value)), null);
+        }
+        // inside a zip: Hallow's own menu (there's no shell menu for an entry of a zip that's browsed this way)
+        void ZipMenu(Pane p, List<FileEntry> sel)
+        {
+            var extra = new List<MenuAction>();
+            string zip, inner; if (!ZipPath.Split(p.CurrentFolder, out zip, out inner)) return;
+            var zipFolder = Path.GetDirectoryName(zip);
+            if (sel.Count > 0)
+            {
+                extra.Add(new MenuAction(sel.Count == 1 && sel[0].IsDir ? "Open" : "Open (from a temp copy)", () => Open(p, sel, false)));
+                if (sel.All(e => e.IsDir)) extra.Add(new MenuAction("Open in new tab", () => Open(p, sel, true)));
+                extra.Add(new MenuAction("Quick look\tSpace", () => QuickLookToggle()));
+                extra.Add(MenuAction.Sep());
+                extra.Add(new MenuAction("Copy\tCtrl+C", () => CutCopy(false)));
+                extra.Add(new MenuAction("Extract to " + Places.Pretty(zipFolder) + " (next to the zip)", () => ExtractSelected(p, zipFolder, null)));
+                var other = OtherPane; if (other != null && other.InRealFolder && other.Active.Loc.Query == null) extra.Add(new MenuAction("Extract to the other pane\tF5", () => ExtractSelected(p, other.CurrentFolder, other)));
+            }
+            else
+            {
+                extra.Add(new MenuAction("Extract all (to a new folder)", () => ExtractAll(p, false)));
+                extra.Add(new MenuAction("Extract here (next to the zip)", () => ExtractAll(p, true)));
+                extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
+            }
+            extra.Add(MenuAction.Sep());
+            extra.Add(new MenuAction("Read only: Hallow Files never changes a zip", null));
+            ShellMenu.Show(this, null, null, extra, null);
+        }
+        // the Recycle Bin: the items' own shell menu (Restore, Delete, Properties - Windows' verbs), plus Hallow's Restore / Empty
+        void RecycleMenu(Pane p, List<FileEntry> sel)
+        {
+            var extra = new List<MenuAction>();
+            if (sel.Count > 0) extra.Add(new MenuAction("Restore", () => RestoreSelected(p)));
+            extra.Add(new MenuAction("Empty Recycle Bin...", () => EmptyRecycleBin(p)));
+            extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
+            var names = sel.Select(e => e.Tag as string).Where(x => x != null).ToList();
+            if (names.Count == 0 || Paths.TestMode || !(c.Bin is ShellRecycleBin)) { ShellMenu.Show(this, null, null, extra, null); return; }
+            ShellMenu.Show(this, null, names, extra, v => v.StartsWith("error:"));
+            Dispatcher.BeginInvoke(new Action(() => p.Refresh()), DispatcherPriority.ApplicationIdle);   // whatever Windows did (restore / delete) shows
+        }
+
+        // ================================================================ 1.1: zips, compress, the Recycle Bin, quick look
+        // the zip the pane is in (or the .zip selected in a folder)
+        string ZipOf(Pane p)
+        {
+            string zip, inner; if (ZipPath.Split(p.CurrentFolder, out zip, out inner)) return zip;
+            var sel = p.Selected; if (sel.Count == 1 && sel[0].Ext == ".zip" && !sel[0].Virtual) return sel[0].FullPath;
+            return null;
+        }
+        // "Extract all": into a new folder named after the zip, next to it; here = the contents straight into the zip's folder
+        public void ExtractAll(Pane p, bool here)
+        {
+            var zip = ZipOf(p); if (zip == null) return;
+            var dest = Path.GetDirectoryName(zip);
+            var sub = here ? null : UniqueName(dest, Path.GetFileNameWithoutExtension(zip));
+            c.ExtractZip(zip, null, dest, sub, Hwnd, r => { if (r.Ok) c.Flash("box-open", "Extracted to " + (sub ?? Places.Pretty(dest)) + ".", 3); });
+        }
+        public void ExtractSelected(Pane p, string dest, Pane select)
+        {
+            string zip, inner; if (!ZipPath.Split(p.CurrentFolder, out zip, out inner)) return;
+            var entries = p.Selected.Select(e => e.ZipEntry).Where(x => x != null).ToList(); if (entries.Count == 0) return;
+            c.ExtractZip(zip, entries, dest, null, Hwnd, r => { if (select != null) SelectAfter(select, dest, r); });
+        }
+        public void CompressSelected()
+        {
+            var p = ActivePane;
+            if (p.Kind != "fs" || p.Active == null || p.Active.Loc.Query != null) { if (!ReadOnlyHere()) c.Flash("file-zipper", "Open the folder the items are in to compress them.", 3); return; }
+            var paths = SelectedPaths; if (paths.Count == 0) { c.Flash("file-zipper", "Select the files and folders to put in the zip.", 2.5); return; }
+            var dest = p.CurrentFolder;
+            c.Compress(paths, dest, Hwnd, r => SelectAfter(p, dest, r));
+        }
+        public void RestoreSelected(Pane p)
+        {
+            if (p.Kind != "recycle") return;
+            var sel = p.Selected; if (sel.Count == 0) { c.Flash("trash-can-arrow-up", "Select what to restore.", 2); return; }
+            var err = c.Bin.Restore(sel, this);
+            c.Flash(err == null ? "trash-can-arrow-up" : "triangle-exclamation", err ?? "Restored " + Fmt.Count(sel.Count, "item") + " to where they were deleted from.", 3);
+            p.Refresh();
+        }
+        public void EmptyRecycleBin(Pane p)
+        {
+            int n = p.Active != null && p.Active.Model != null && p.Kind == "recycle" ? p.Active.Model.View.Count : -1;
+            if (!Paths.TestMode && !Snap.On)
+            {
+                var msg = "Permanently delete " + (n >= 0 ? Fmt.Count(n, "item") : "everything") + " in the Recycle Bin?\n\nThis can't be undone.";
+                if (MessageBox.Show(this, msg, "Empty Recycle Bin", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            }
+            var err = c.Bin.Empty(this);
+            c.Flash(err == null ? "trash" : "triangle-exclamation", err ?? "The Recycle Bin is empty.", 3);
+            if (p.Kind == "recycle") p.Refresh();
+        }
+        public bool QuickLookToggle()
+        {
+            if (Quick.IsOpen) { Quick.Close(); return false; }
+            return Quick.Open(ActivePane);
         }
         public void ShowItemMenu(string folder, List<string> paths) { ShellMenu.Show(this, folder, paths, new List<MenuAction>(), v => v == "rename" || v.StartsWith("error:")); }
         bool HandleVerb(Pane p, string verb, List<FileEntry> sel)
         {
             if (verb.StartsWith("error:")) { c.Flash("triangle-exclamation", "The menu didn't open: " + verb.Substring(6), 3); return true; }
+            if (p.Kind != "fs") return false;
             switch (verb)
             {
                 case "rename": RenameSelected(); return true;
@@ -415,6 +561,9 @@ namespace HallowFiles
             var mods = Keyboard.Modifiers; bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift), alt = mods.HasFlag(ModifierKeys.Alt);
             var p = ActivePane;
             bool inText = Keyboard.FocusedElement is TextBox;
+            // quick look owns the arrows, Enter, Esc and Space while it's open
+            if (Quick.IsOpen && !ctrl && !alt && Quick.Key(key)) { e.Handled = true; return; }
+            if (Quick.IsOpen && (ctrl || alt)) Quick.Close();
             // window-wide, even while typing
             if (ctrl && !shift && key == Key.T) { p.NewTab(p.CurrentFolder, true); e.Handled = true; return; }
             if (ctrl && shift && key == Key.T) { c.ReopenTab(p); e.Handled = true; return; }
@@ -436,6 +585,7 @@ namespace HallowFiles
             if (Dual && key == Key.Tab && !ctrl && !alt) { var o = OtherPane; Activate(o); o.FocusList(); e.Handled = true; return; }
             if (Dual && key == Key.F5) { ToOtherPane(false); e.Handled = true; return; }
             if (Dual && key == Key.F6) { ToOtherPane(true); e.Handled = true; return; }
+            if (key == Key.Space && !ctrl && !alt && !shift && p.InFolder && p.Selected.Count > 0) { QuickLookToggle(); e.Handled = true; return; }
             if (key == Key.F2) { RenameSelected(); e.Handled = true; return; }
             if (alt && key == Key.Enter) { Properties(); e.Handled = true; return; }
             if (key == Key.Enter) { var sel = p.Selected; if (sel.Count > 0) Open(p, sel, ctrl); e.Handled = true; return; }

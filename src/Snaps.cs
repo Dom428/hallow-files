@@ -17,6 +17,8 @@ namespace HallowFiles
         {
             Directory.CreateDirectory(dir);
             Places.FakeSource = FakePlaces;
+            ZipPath.FakeFile = p => string.Equals(p, Zip, StringComparison.OrdinalIgnoreCase);
+            CloudStatus.FakeRoots = new List<string> { @"C:\Users\you\OneDrive\" };
             foreach (var light in new[] { false, true })
             {
                 Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
@@ -58,6 +60,36 @@ namespace HallowFiles
                     // home
                     w = Window(c, null, false, false, "details");
                     Snap.Save(w, Path.Combine(dir, "home-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+
+                    // ---- 1.1
+                    // a zip browsed as a folder (read only) with the preview pane on a text file inside it
+                    w = Window(c, Zip, false, true, "details");
+                    Fill(w.Panes[0], ZipEntries()); var cl = Select(w.Panes[0], "CHANGELOG.md");
+                    w.Preview.ShowFake(cl, null, "# Changelog\n\n## 1.0\n- First release\n- Tabs, dual pane, previews\n");
+                    Snap.Save(w, Path.Combine(dir, "zip-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // OneDrive folder: the Status column (online only / available / always keep) + Date created
+                    w = Window(c, Cloud, false, false, "details");
+                    w.Panes[0].SetColumns(new List<string> { "status", "date", "created", "type", "size" });
+                    Fill(w.Panes[0], CloudFiles()); Select(w.Panes[0], "Budget 2026.xlsx");
+                    Snap.Save(w, Path.Combine(dir, "cloud-status-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // more columns: Dimensions and Duration from the property system
+                    w = Window(c, Pics, false, false, "details");
+                    w.Panes[0].SetColumns(new List<string> { "date", "dims", "duration", "size" });
+                    Fill(w.Panes[0], WithProps(Photos())); Select(w.Panes[0], "Panorama.png");
+                    Snap.Save(w, Path.Combine(dir, "columns-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // quick look: a picture, then a text file
+                    w = Window(c, Pics, false, false, "details");
+                    var ql = Photos(); Fill(w.Panes[0], ql); var sun = Select(w.Panes[0], "Sunset over the bay.jpg");
+                    w.Quick.ShowFake(w.Panes[0], sun, Picture(0, 1200, 800), null);
+                    Snap.Save(w, Path.Combine(dir, "quicklook-image-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    w = Window(c, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); var bp = Select(w.Panes[0], "build.ps1");
+                    w.Quick.ShowFake(w.Panes[0], bp, null, "# Builds HallowFiles.exe with the C# compiler that ships with Windows\nparam([switch]$Tests)\n$ErrorActionPreference = 'Stop'\n$fw = \"$env:WINDIR\\Microsoft.NET\\Framework64\\v4.0.30319\"\n& \"$fw\\csc.exe\" @($common + $files)\nif ($LASTEXITCODE -ne 0) { throw \"Build failed\" }\n");
+                    Snap.Save(w, Path.Combine(dir, "quicklook-text-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // the Recycle Bin view
+                    w = Window(c, RecycleBin.Key, false, false, "details");
+                    Fill(w.Panes[0], Recycled()); Select(w.Panes[0], "old draft.docx");
+                    Snap.Save(w, Path.Combine(dir, "recycle-bin-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
                 }
                 {
                     var c = Seeded();
@@ -74,9 +106,52 @@ namespace HallowFiles
         }
 
         const string Docs = @"C:\Users\you\Documents\Projects\hallow-files", Pics = @"C:\Users\you\Pictures\Lisbon 2026";
+        const string Zip = @"C:\Users\you\Documents\Projects\hallow-files\release-1.0.zip", Cloud = @"C:\Users\you\OneDrive\Documents";
+        static List<FileEntry> ZipEntries()
+        {
+            var f = Zip; var l = new List<FileEntry> { D(f, "docs", 3, -1), D(f, "icons", 3, -1) };
+            foreach (var x in new[] { F(f, "HallowFiles.exe", 512 * 1024 + 4231, 0.05), F(f, "README.txt", 2270, 0.05), F(f, "CHANGELOG.md", 1840, 0.05), F(f, "INSTALL.bat", 90, 0.05), F(f, "Install.ps1", 2609, 0.05), F(f, "FontAwesome-LICENSE.txt", 7427, 40) }) l.Add(x);
+            foreach (var e in l) { e.Virtual = true; e.ZipEntry = e.Name + (e.IsDir ? "/" : ""); if (!e.IsDir) e.Attr |= Native.AttrReadOnly; }
+            return l;
+        }
+        static List<FileEntry> CloudFiles()
+        {
+            var f = Cloud;
+            var l = new List<FileEntry> { D(f, "Receipts", 3, -1), D(f, "Taxes", 40, -1) };
+            l[1].Attr |= Native.AttrRecallOnOpen;
+            Func<string, long, double, uint, FileEntry> x = (n, size, days, attr) => { var e = F(f, n, size, days); e.Attr |= attr; e.Created = Ft(days + 120); return e; };
+            l.Add(x("Budget 2026.xlsx", 48211, 1, 0)); l.Add(x("Lease.pdf", 812331, 90, Native.AttrRecallOnDataAccess)); l.Add(x("Passport scan.png", 2100000, 300, Native.AttrPinned));
+            l.Add(x("Notes.txt", 920, 0.2, 0)); l.Add(x("Trip plan.docx", 31200, 12, Native.AttrRecallOnDataAccess)); l.Add(x("Wedding video.mp4", 1480000000, 200, Native.AttrRecallOnDataAccess));
+            l.Add(x("Recipes.md", 4120, 7, Native.AttrPinned)); l.Add(x("Old photos.zip", 210000000, 500, Native.AttrUnpinned));
+            foreach (var e in l) if (e.Created == 0) e.Created = Ft(400);
+            return l;
+        }
+        static List<FileEntry> WithProps(List<FileEntry> l)
+        {
+            int i = 0;
+            foreach (var e in l)
+            {
+                e.Created = e.Modified;
+                if (e.Ext == ".jpg") { var w = 4032 - (i % 3) * 1000; e.PropsArrived(w + " x " + (w * 3 / 4), (long)w * (w * 3 / 4), null, 0); }
+                else if (e.Ext == ".png") e.PropsArrived("12000 x 3000", 12000L * 3000, null, 0);
+                else if (e.Ext == ".mp4") e.PropsArrived("3840 x 2160", 3840L * 2160, PropCache.FormatDuration(TimeSpan.FromSeconds(97).Ticks), TimeSpan.FromSeconds(97).Ticks);
+                i++;
+            }
+            return l;
+        }
+        static List<FileEntry> Recycled()
+        {
+            var f = ShellRecycleBin.Folder; var l = new List<FileEntry>();
+            Action<string, long, double, string, bool> x = (n, size, days, from, dir) => { var e = dir ? D(f, n, days, -1) : F(f, n, size, days); e.Virtual = true; e.RelFolder = from; e.Tag = "fake:" + n; e.Created = e.Modified; l.Add(e); };
+            x("old draft.docx", 31200, 0.1, @"C:\Users\you\Documents", false); x("IMG_1999.jpg", 2400000, 2, @"C:\Users\you\Pictures\Lisbon 2026", false);
+            x("node_modules", 0, 5, @"C:\Users\you\Documents\Projects\site", true); x("setup (1).exe", 81000000, 9, @"C:\Users\you\Downloads", false);
+            x("notes copy.txt", 1200, 14, @"C:\Users\you\Desktop", false); x("Screenshot 2026-11-02.png", 812331, 25, @"C:\Users\you\Hallow Captures\2026-11", false);
+            return l;
+        }
         static Controller Seeded()
         {
             var c = new Controller(true, null);
+            c.S.RecentFiles = new List<string> { Docs + @"\README.md", Pics + @"\Sunset over the bay.jpg", @"C:\Users\you\Downloads\invoice-1182.pdf", @"C:\Users\you\Documents\Budget 2026.xlsx" };
             c.S.Pins = new List<string> { @"C:\Users\you\Desktop", @"C:\Users\you\Downloads", @"C:\Users\you\Documents\Projects", @"C:\Users\you\Pictures\Lisbon 2026", @"D:\Games" };
             c.S.Recent = new List<string> { Docs, Pics, @"C:\Users\you\Downloads", @"D:\Games\Steam\steamapps", @"C:\Users\you\Hallow Captures\2026-11", @"\\nas\media\Films" };
             return c;
@@ -109,6 +184,7 @@ namespace HallowFiles
                 new Place { Name = "Videos", Path = @"C:\Users\you\Videos", Icon = "film", Group = "folders" },
                 new Place { Name = "Hallow Captures", Path = @"C:\Users\you\Hallow Captures", Icon = "image", Group = "folders" },
                 new Place { Name = "OneDrive", Path = @"C:\Users\you\OneDrive", Icon = "cloud", Group = "folders" },
+                new Place { Name = "Recycle Bin", Path = RecycleBin.Key, Icon = "trash-can", Group = "folders" },
                 new Place { Name = "C:", Path = @"C:\", Icon = "hard-drive", Group = "drives", Free = 412L << 30, Total = 931L << 30 },
                 new Place { Name = "D:", Path = @"D:\", Icon = "hard-drive", Group = "drives", Free = 96L << 30, Total = 1863L << 30 },
                 new Place { Name = "media", Path = @"\\nas\media", Icon = "network-wired", Group = "network" } };

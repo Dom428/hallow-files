@@ -50,6 +50,15 @@ namespace HallowFiles
         [DataMember] public bool Desc;
         [OnDeserializing] void D(StreamingContext c) { View = "details"; Sort = "name"; }
     }
+    // 1.1: what a folder looked like when you last changed its view, sort or columns (per-folder view memory; settings.json only)
+    [DataContract]
+    public class FolderView
+    {
+        [DataMember] public string View = "details", Sort = "name";
+        [DataMember] public bool Desc;
+        [DataMember] public List<string> Columns;   // besides Name, in order: status date created type size dims duration (null = the default set)
+        [DataMember] public long Used;              // last change (UTC ticks) - the oldest are dropped past 500 folders
+    }
     [DataContract]
     public class PaneState
     {
@@ -91,6 +100,12 @@ namespace HallowFiles
         [DataMember] public bool PreviewHandlers = true;     // PDFs / Office files through Windows' preview handlers
         [DataMember] public bool ConfirmDualCopy = true;     // F5 / F6 in dual-pane mode ask first
         [DataMember] public bool RestoreSession = true;
+        // ---- 1.1
+        [DataMember] public bool RememberFolderViews = true; // each folder keeps its own view, sort and columns
+        [DataMember] public Dictionary<string, FolderView> FolderViews;
+        [DataMember] public List<string> Columns;            // the default columns besides Name (null = Date modified, Type, Size)
+        [DataMember] public bool OpenZipsInside = true;      // a .zip opens as a read-only folder (off = with whatever Windows opens zips with)
+        [DataMember] public List<string> RecentFiles;        // files opened from Hallow Files, newest first, at most 20 (Home)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -103,11 +118,16 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
             if (Recent == null) Recent = new List<string>();
+            if (RecentFiles == null) RecentFiles = new List<string>();
+            RecentFiles = RecentFiles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+            if (FolderViews == null) FolderViews = new Dictionary<string, FolderView>(StringComparer.OrdinalIgnoreCase);
+            else if (!(FolderViews.Comparer is StringComparer)) FolderViews = new Dictionary<string, FolderView>(FolderViews.Where(kv => kv.Key != null && kv.Value != null).GroupBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Value), StringComparer.OrdinalIgnoreCase);
+            if (Columns != null) Columns = Cols.Clean(Columns);
             Recent = Recent.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(24).ToList();
             if (Pins != null) Pins = Pins.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (FmBackup == null) FmBackup = new Dictionary<string, string>();
@@ -117,6 +137,21 @@ namespace HallowFiles
             if (PreviewWidth < 200 || PreviewWidth > 900) PreviewWidth = 330;
             Look = HallowFiles.Look.Normalize(Look);
         }
+        public void AddRecentFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            RecentFiles.RemoveAll(r => string.Equals(r, path, StringComparison.OrdinalIgnoreCase));
+            RecentFiles.Insert(0, path); if (RecentFiles.Count > 20) RecentFiles.RemoveRange(20, RecentFiles.Count - 20);
+        }
+        public static string ViewKey(string folder) { return folder == null ? null : folder.TrimEnd('\\').ToLowerInvariant(); }
+        public FolderView ViewFor(string folder) { FolderView v; return folder != null && RememberFolderViews && FolderViews.TryGetValue(ViewKey(folder), out v) ? v : null; }
+        public void RememberView(string folder, string view, string sort, bool desc, List<string> columns)
+        {
+            if (folder == null || !RememberFolderViews) return;
+            FolderViews[ViewKey(folder)] = new FolderView { View = view, Sort = sort, Desc = desc, Columns = columns == null ? null : columns.ToList(), Used = DateTime.UtcNow.Ticks };
+            if (FolderViews.Count > 500) foreach (var k in FolderViews.OrderBy(kv => kv.Value.Used).Take(FolderViews.Count - 500).Select(kv => kv.Key).ToList()) FolderViews.Remove(k);
+        }
+        public List<string> DefaultColumns { get { return Columns ?? Cols.Default.ToList(); } }
         public void AddRecent(string path)
         {
             if (string.IsNullOrEmpty(path)) return;
@@ -151,6 +186,18 @@ namespace HallowFiles
                 catch { }
             }
         }
+    }
+
+    // the list's columns besides Name (in display order)
+    public static class Cols
+    {
+        public static readonly string[] All = { "status", "date", "created", "type", "size", "dims", "duration" };
+        public static readonly string[] Default = { "date", "type", "size" };
+        public static string Label(string k)
+        {
+            switch (k) { case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
+        }
+        public static List<string> Clean(IEnumerable<string> keys) { var set = new HashSet<string>(keys ?? new string[0]); return All.Where(set.Contains).ToList(); }
     }
 
     // small JSON file helper (atomic write: temp file, then replace)

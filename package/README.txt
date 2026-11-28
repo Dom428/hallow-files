@@ -20,17 +20,29 @@ WHAT IT DOES
 - Folder sizes (one folder, or the Size column button), "What's using space here", bulk rename with a preview, search inside
   a folder tree (instant with Hallow Find's index).
 
+NEW IN 1.1
+- Zip files open like folders (read only): browse, preview, open a file, Extract all / Extract here. Compress to .zip from the
+  toolbar or right-click.
+- OneDrive status: a Status column shows which files are online only, always kept, or on this device; "Always keep on this
+  device" and "Free up space" sit at the top of the right-click menu.
+- More columns: Date created, Dimensions, Duration - right-click the column headers to choose. Each folder remembers its view,
+  sort and columns.
+- Quick look: press Space for a big preview; arrows move through the folder, Esc closes.
+- Recycle Bin in the sidebar: see what's there, Restore, or Empty (asks first).
+- Ctrl+click or middle-click a part of the address bar to open it in a new tab; recently opened files on Home.
+
 KEYS (like Explorer)
   F2 rename (several selected: bulk rename)   Ctrl+Shift+N new folder   Alt+Enter properties   Ctrl+C / X / V
   Delete / Shift+Delete   Enter open   Backspace up   Alt+Left / Right back / forward   Ctrl+L address bar
   Ctrl+E or Ctrl+F filter / search   Ctrl+T / Ctrl+W tabs   Ctrl+N new window   F4 dual pane   Alt+P preview   Ctrl+Z undo
+  Space quick look
 
 OPEN FOLDERS WITH HALLOW FILES (optional)
 Folders keep opening in File Explorer unless you press the button in Settings > "Open folders with Hallow Files". It
 explains exactly what it changes (per-user only), and its Undo - or uninstalling - puts Explorer back.
 
 PRIVACY
-Everything stays on this PC. Other Hallow apps only see counts (windows, tabs, whether a copy is running) - never a file
+Everything stays on this PC (recent files and each folder's view are kept in your settings file only). Other Hallow apps only see counts (windows, tabs, whether a copy is running) - never a file
 name, folder or path.
 
 UNINSTALL

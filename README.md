@@ -10,21 +10,63 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.1
+
+- **Zips as folders** (read only, `System.IO.Compression`): Enter on a `.zip` browses it like a folder - subfolders,
+  breadcrumbs, sort, filter, preview pane, quick look. Opening a file inside extracts just that file to Hallow's temp folder
+  (`%TEMP%\HallowFiles\open`). **Extract all** (into a new folder named after the zip), **Extract here**, extract the
+  selection next to the zip or to the other pane (F5), and Ctrl+C (copies a temp copy out) - every extraction is unpacked into a
+  staging folder first and then copied with the same `IFileOperation` copy as everything else, so Windows' own "Replace or
+  skip" dialog, progress and undo record apply. Names that would land outside the target (`..`, rooted, `C:`) are skipped.
+  Hallow Files never writes into a zip. Settings can send zips back to Windows' own zip handler.
+- **Compress to .zip** (toolbar or right-click) for the selection: built in staging (the files are only read), then copied in;
+  the zip is named after the item (or the folder for several) and never replaces an existing file.
+- **Cloud status**: a **Status** column (shown by itself in OneDrive folders, or from the column chooser) and a small badge in icons
+  view, straight from the attributes the listing already has: `RECALL_ON_DATA_ACCESS` / `RECALL_ON_OPEN` / `OFFLINE` =
+  online only (cloud), `PINNED` = always kept on this device (filled check), `UNPINNED` = "Free up space" asked for (grey cloud),
+  anything else in a OneDrive folder = available on this device (check). The provider's own **"Always keep on this device"** and
+  **"Free up space"** entries are moved to the top of the right-click menu when the shell menu has them - Hallow doesn't sync
+  anything itself.
+- **More columns**: Date created (free - it's in the same `FindFirstFileEx` record), Dimensions (pictures, videos) and Duration
+  (audio, video) from the shell's property system (`IShellItem2` -> the item's property store, read only), on a worker thread,
+  **only for rows that are drawn** (1,500 pictures: ~22 read for the first screen). **Column chooser**: right-click the header row.
+  Narrow panes drop the less important columns first (Date created, Dimensions, Duration, Type, Status, Date modified).
+- **Per-folder view memory**: each folder keeps its view (details / icons), sort and columns (`settings.json`, at most 500
+  folders, oldest dropped; Settings can turn it off). Folders with nothing remembered keep the tab's view and sort, with the
+  default columns ("Use these columns for new folders" in the column menu changes the default).
+- **Quick look**: **Space** opens a big preview over the window - pictures, text and code, PDFs and anything else with a preview
+  handler (out of process, like the preview pane), the shell's thumbnail and media details for the rest, a folder's item count.
+  Left / Right / Up / Down (Home / End) move through the folder and the selection follows, Enter opens, Esc or Space closes.
+- **Recycle Bin view** (sidebar, or type `Recycle Bin` in the address bar): a read-only list through the shell's namespace
+  (`::{645FF040-...}` -> `IShellFolder::EnumObjects`, name / original location / date deleted / size from each item's property
+  store), with **Restore** (the items' own shell verb, `undelete` - Explorer's Restore) and **Empty Recycle Bin** (Hallow asks
+  first, then `SHEmptyRecycleBin`). Right-click shows the items' real shell menu. Hallow never reads or writes `$Recycle.Bin`
+  itself.
+- **Polish**: Ctrl+click or middle-click a breadcrumb (or a folder in a crumb's menu, a pin, a recent folder) opens it in a new
+  tab; **recent files** on Home (files opened from Hallow Files, newest first, at most 20, `settings.json` only); "Open in Hallow
+  Find" starts `HallowFind.exe --in "<folder>"` when Hallow Find is 1.1 or newer (checked from its file version - a local process
+  start, nothing over the pipe), else it opens Hallow Find with a hint as before.
+- Fixed: a second notice in a row could throw (the notice's text block was reused while still attached).
+
+Speed is unchanged (same listing code; numbers below are from 1.1's tests, within run-to-run noise of 1.0's). Browsing a zip with
+20,000 entries: its root is listed, sorted and shown in ~155 ms.
+
 ## Speed
 
 Numbers from `tests\FilesTests.exe` on a generated folder of **100,000 files + 50 folders** (this PC, NVMe, warm cache):
 
 | What | Median | p95 |
 |---|---|---|
-| `FindFirstFileEx` walker: first batch | 32 ms | 37 ms |
-| `FindFirstFileEx` walker: all 100,050 entries | 92 ms | 100 ms |
-| Folder model: first rows on the UI thread | 47 ms | 49 ms |
-| Folder model: everything listed, natural-sorted, shown | 215 ms | 235 ms |
-| **Window: first rows painted** | **62 ms** | **67 ms** |
-| **Window: all 100,050 rows loaded** | **266 ms** | **283 ms** |
-| Longest the UI thread was busy during a load | 40 ms | 70 ms |
-| Jump to the last row | 2.5 ms | |
-| Re-sort 100,000 by date / size / name; type-to-filter | 40 / 55 / 49 ms; 11 ms | |
+| `FindFirstFileEx` walker: first batch | 32 ms | 33 ms |
+| `FindFirstFileEx` walker: all 100,050 entries | 97 ms | 140 ms |
+| Folder model: first rows on the UI thread | 47 ms | 70 ms |
+| Folder model: everything listed, natural-sorted, shown | 247 ms | 298 ms |
+| **Window: first rows painted** | **64 ms** | **79 ms** |
+| **Window: all 100,050 rows loaded** | **296 ms** | **338 ms** |
+| Longest the UI thread was busy during a load | 42 ms | 84 ms |
+| Jump to the last row | 2.9 ms | |
+| Re-sort 100,000 by date / size / name; type-to-filter | 46 / 68 / 66 ms; 14 ms | |
+| Zip with 20,000 entries: root listed, sorted, shown | 154 ms | 156 ms |
 
 Only the rows on screen exist (22 rows for 100,050 entries in details view, ~50 tiles in icons view). A read-only check of
 `C:\Windows\System32` (4,957 entries): listed in 3 ms, sorted and shown in 16 ms.
@@ -159,6 +201,7 @@ How:
 | F4 | dual pane; then Tab switches pane, F5 copies, F6 moves to the other pane |
 | F5 (single pane), Ctrl+R | refresh |
 | Alt+P | preview pane |
+| Space | quick look (then arrows move, Enter opens, Esc / Space close) |
 | Ctrl+Shift+C | copy path |
 | Ctrl+Shift+6 / Ctrl+Shift+2 | details / icons view |
 | Ctrl+Z | undo the last rename / move / copy / new folder |
@@ -185,16 +228,28 @@ tests this is only ever exercised against a fake registry.
 
 ## Honest limits (vs Explorer)
 
-- **No shell namespace extensions.** Hallow Files shows real folders on disks and network shares only. Not shown (they open in
-  Explorer): **phones / cameras over MTP**, the Recycle Bin, Control Panel, Libraries, "This PC", Network browsing, zip files
-  as folders (a zip opens with whatever Windows opens zips with - Explorer by default), FTP / WebDAV namespaces, cloud
-  providers' virtual folders that aren't backed by a disk path.
-- **No cloud status overlays** (the OneDrive / Dropbox sync icons) and no overlay icons at all (Git / Dropbox badges). Online-only
-  files are only marked in the preview pane ("online only"), and opening them downloads them through OneDrive as usual.
+- **No general shell namespace browsing.** Hallow Files shows real folders on disks and network shares, zips (read only) and the
+  Recycle Bin. Not shown (they open in Explorer): **phones / cameras over MTP**, Control Panel, Libraries, "This PC", Network
+  browsing, FTP / WebDAV namespaces, cloud providers' virtual folders that aren't backed by a disk path, and archive formats
+  other than `.zip` (7z, rar, tar - those open with their own app).
+- **Zips are read only**: no adding, renaming or deleting inside a zip (extract, change, compress again). Encrypted zips and
+  zips Windows' `System.IO.Compression` can't read show an error; a file opened from a zip is a temp copy (saving it doesn't
+  change the zip). Search (Enter in the filter box) doesn't look inside zips; the filter does. Drag-and-drop out of a zip hands
+  over temp copies (files up to 256 MB); nothing can be dropped into a zip.
+- **Cloud status is from attributes only**: no sync progress, errors or "syncing" state (those live in the provider's own shell
+  overlay, which Hallow Files doesn't load), and the "available on this device" check is shown only in OneDrive folders (from
+  the `OneDrive*` environment variables) - other providers' folders show online-only / pinned states but no plain check. No
+  other overlay icons (Git / Dropbox badges). "Always keep" / "Free up space" are the provider's own menu entries, so they're
+  only there when the provider's shell extension offers them.
+- **Recycle Bin**: restoring or emptying is Windows' own work (the items' Restore verb, `SHEmptyRecycleBin`); there's no live
+  update while it's open (F5 refreshes; it also refreshes after Restore / Empty / the right-click menu). Items can't be opened
+  or previewed from there (restore them first), and searches don't include it.
+- **Dimensions / Duration** come from Windows' property handlers: types Windows has no handler for stay blank, and sorting by them
+  only orders rows whose values have been read (rows that have been on screen).
 - **No Windows 11 compact context menu** - that menu isn't public API; Hallow Files shows the full menu ("Show more options").
   Modern packaged-app menu entries that only exist in the compact menu (some Store apps' `IExplorerCommand` items) may be missing.
-- **No columns beyond Name / Date modified / Type / Size** (no Explorer column chooser, no per-folder view memory beyond each
-  tab's view and sort, no grouping).
+- **Columns**: Name, Status, Date modified, Date created, Type, Size, Dimensions, Duration (plus Folder in search results) - not
+  Explorer's full property list, and no grouping. View memory is per folder path (a renamed or moved folder starts fresh).
 - **Drops of virtual files** (Outlook attachments, items dragged out of a zip in Explorer, phone photos) aren't accepted - only
   real files (`CF_HDROP`). Pasting them works through the shell's own paste.
 - **Undo** covers what Hallow Files did in this session; a delete is undone from the Recycle Bin (or Explorer's own Ctrl+Z,
@@ -205,8 +260,8 @@ tests this is only ever exercised against a fake registry.
   are checked against the disk, but files created since the last index save are only found by the walker).
 - **Natural sort**: punctuation between names can order slightly differently from Explorer (letters and digits match).
 - **Opening .lnk shortcuts** to folders navigates inside Hallow Files; other links open with Windows as usual.
-- **"Open in Hallow Find"** opens Hallow Find but can't yet tell it which folder (Hallow Find deliberately takes no file names
-  over its pipe - see below).
+- **"Open in Hallow Find"** scopes the search to the folder only with Hallow Find 1.1 or newer (`--in`); older versions just open,
+  with a hint to add `in:<folder>` (Hallow Find deliberately takes no file names over its pipe - see below).
 - Not code-signed (like the rest of the family): SmartScreen may warn on first start.
 
 ## Privacy and safety
@@ -215,21 +270,28 @@ tests this is only ever exercised against a fake registry.
   running / done, undo steps, whether Hallow Find's index exists, whether it opens folders) - never a file name, folder or
   path. Folders can come **in** over the pipe (`open <folder>`, used when a second `HallowFiles.exe` hands its folder over).
 - Crash reports (`%APPDATA%\HallowFiles\crashes`, newest 20) have paths removed from error messages.
-- Recent folders and pins live in `settings.json` on this PC only.
+- Recent folders, recent files, pins and each folder's remembered view live in `settings.json` on this PC only.
+- Files opened from inside a zip are temp copies in `%TEMP%\HallowFiles\open` (removed after two days); extraction and
+  compression staging (`%TEMP%\HallowFiles\stage`) is removed file by file as soon as the copy is done.
 
 ## Developer notes
 
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 112 checks - see the top of `tests\FilesTests.cs`. Rules: every file
-  the tests create, copy, move, rename or delete is inside `%TEMP%\HallowFilesTest<pid>`; `HALLOW_FILES_TESTDIR` makes the
-  app refuse any file operation outside that folder, never use the Recycle Bin and never show a Windows dialog
-  (`FOF_NO_UI`); the registry is a fake; shell menu verbs are never invoked; the clipboard is never touched; cleanup deletes
-  file by file. `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only).
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 168 checks - see the top of `tests\FilesTests.cs` and
+  `tests\FilesTests11.cs` (1.1: zip browse / extract / compress / zip slip in the test folder, cloud attribute mapping,
+  Dimensions / Duration of a generated PNG and WAV and that only drawn rows are read, view memory and the column chooser, quick
+  look navigation, the Recycle Bin view on a fake bin, `--in` arguments and the version check). Rules: every file the tests
+  create, copy, move, rename or delete is inside `%TEMP%\HallowFilesTest<pid>` (Hallow's temp / staging folder moves inside it
+  too); `HALLOW_FILES_TESTDIR` makes the app refuse any file operation outside that folder, never use the Recycle Bin (the
+  Recycle Bin view always gets a fake bin) and never show a Windows dialog (`FOF_NO_UI`) or a notice; the registry is a fake;
+  shell menu verbs are never invoked; the clipboard is never touched; cleanup deletes file by file.
+  `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only).
 - `HallowFiles.exe --snap <folder>`: every view in dark and light at 1280 and 900 px from made-up folders (generated pictures
   as thumbnails) - details, icons, dual pane, preview (text, image), progress panel, Home, bulk rename, Settings (general,
-  "Open folders with Hallow Files").
+  "Open folders with Hallow Files"); 1.1 adds a zip browsed as a folder, the cloud Status column, the Dimensions / Duration
+  columns, quick look (picture, text) and the Recycle Bin view.
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws
@@ -256,8 +318,10 @@ tests this is only ever exercised against a fake registry.
     `HallowFiles.exe --undo-default-fm` (puts File Explorer back if the user had switched folders to Hallow Files), note:
     "Folders open in File Explorer again."
 - **Hallow Find**
-  - A way to start a search scoped to a folder without breaking Find's no-file-names-on-the-pipe rule: e.g. a command-line
-    switch `HallowFind.exe --in "<folder>"` (local process start, nothing over the pipe), which "Open in Hallow Find" would use.
+  - A way to start a search scoped to a folder without breaking Find's no-file-names-on-the-pipe rule: a command-line switch
+    `HallowFind.exe --in "<folder>"` (local process start, nothing over the pipe). **Files 1.1 already uses it** when
+    `HallowFind.exe`'s file version is 1.1 or newer (a drive root is passed as `--in "D:\\"`), so Find 1.1 just needs to
+    accept it (and keep its file version in step).
   - Optional: a "Show in Hallow Files" action (Ctrl+Enter alternative) that runs `HallowFiles.exe "<folder>"`.
   - `index.bin` stays read-only for Hallow Files; if the format version ever changes, Hallow Files just falls back to walking
     (it checks the magic / version / sizes) - bump `FormatVersion` and Files' reader together.

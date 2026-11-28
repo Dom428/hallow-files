@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.0";
+        public const string Version = "1.1";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -120,6 +120,7 @@ namespace HallowFiles
         readonly Notice notice = new Notice();
         DispatcherTimer sessionSoon, statusSoon; string lastStatus; bool exiting;
         public IRegistryLayer Registry;   // set by tests; else real (normal) or fake (test mode / --snap)
+        public IRecycleBin Bin = RecycleBin.Default;   // the Recycle Bin view's source: the shell's (normal) or a fake (test mode / --snap)
 
         public Controller(bool snap, IFileOpEngine engine)
         {
@@ -128,13 +129,21 @@ namespace HallowFiles
             FileEntry.ShowExtensions = S.ShowExtensions;
             Ops = new Operations(engine ?? (snap ? (IFileOpEngine)new FakeFileOps() : new ShellFileOps()), ui);
             Ops.Changed += () => WriteStatus(false);
-            IconCache.Init(ui);
+            IconCache.Init(ui); PropCache.Init(ui);
+        }
+        DispatcherTimer settingsSoon;
+        public void SaveSettingsSoon()
+        {
+            if (SnapMode) return;
+            if (settingsSoon == null) { settingsSoon = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; settingsSoon.Tick += (s, e) => { settingsSoon.Stop(); S.Save(); }; }
+            settingsSoon.Stop(); settingsSoon.Start();
         }
 
         public void Start(string folder)
         {
             if (Paths.TestMode) Notice.Log = msg => { try { File.AppendAllText(Path.Combine(Paths.Dir, "notice.log"), DateTime.Now.ToString("HH:mm:ss") + " " + msg + Environment.NewLine); } catch { } };
             Family.Serve("Files", Command);
+            new Thread(TempArea.Tidy) { IsBackground = true, Name = "tidy temp" }.Start();
             var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += (s, e) => ApplyLook(false); look.Start();
             if (folder != null) OpenArg(folder, true);
             else
@@ -184,6 +193,7 @@ namespace HallowFiles
         public void Pin(string p) { var l = Pins.ToList(); if (!IsPinned(p)) l.Add(p); S.Pins = l; S.Save(); Flash("thumbtack", "Pinned to Home.", 1.5); }
         public void Unpin(string p) { var l = Pins.Where(x => !string.Equals(x.TrimEnd('\\'), p.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList(); S.Pins = l; S.Save(); }
         public List<string> RecentFolders { get { return S.Recent; } }
+        public void ForgetRecentFile(string p) { S.RecentFiles.RemoveAll(r => string.Equals(r, p, StringComparison.OrdinalIgnoreCase)); S.Save(); }
         public void ForgetRecent(string p) { S.Recent.RemoveAll(r => string.Equals(r, p, StringComparison.OrdinalIgnoreCase)); S.Save(); }
         DispatcherTimer recentSoon;
         public void Visited(string path)
@@ -199,6 +209,7 @@ namespace HallowFiles
         public void ShellOpen(string path, Window owner)
         {
             if (SnapMode) return;
+            if (!TempArea.Inside(path) && !Directory.Exists(path)) { S.AddRecentFile(path); SaveSettingsSoon(); }
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
             catch (System.ComponentModel.Win32Exception e) { if (e.NativeErrorCode != 1223) Flash("triangle-exclamation", "Windows couldn't open it: " + e.Message, 4); }   // 1223 = you cancelled
             catch (Exception e) { Flash("triangle-exclamation", "Windows couldn't open it: " + e.Message, 4); }
@@ -210,18 +221,108 @@ namespace HallowFiles
             try { Process.Start(new ProcessStartInfo("wt.exe", "-d \"" + d + "\"") { UseShellExecute = true }); }
             catch { try { Process.Start(new ProcessStartInfo("powershell.exe") { WorkingDirectory = dir, UseShellExecute = true }); } catch (Exception e) { Flash("triangle-exclamation", "No terminal started: " + e.Message, 3); } }
         }
-        // Hallow Find has no "search in this folder" command yet (by design it takes no file names over its pipe): open it, and say how
+        // "Open in Hallow Find": Hallow Find 1.1+ takes  HallowFind.exe --in "<folder>"  (a local process start - nothing goes over
+        // the family pipe, which by design carries no file names). Older versions are just opened, with a hint.
+        public static string FindExe { get { var e = Environment.GetEnvironmentVariable("HALLOW_FILES_FIND_EXE"); if (!string.IsNullOrEmpty(e)) return e; return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Hallow Find", "HallowFind.exe"); } }
+        // true when this Hallow Find understands --in: its file version is 1.1 or newer (the version the switch arrives in)
+        public static bool FindSupportsIn(string exe)
+        {
+            try
+            {
+                if (exe == null || !File.Exists(exe)) return false;
+                var vi = FileVersionInfo.GetVersionInfo(exe);
+                return vi.FileMajorPart > 1 || (vi.FileMajorPart == 1 && vi.FileMinorPart >= 1);
+            }
+            catch { return false; }
+        }
+        public static string FindArgs(string dir) { var d = dir.TrimEnd('\\'); return "--in \"" + d + (d.Length <= 2 ? "\\\\" : "") + "\""; }   // a drive root ends "C:\\" so the closing quote isn't escaped
         public void OpenInFind(string dir)
         {
-            if (SnapMode) return;
-            var r = Family.Send("Find", "open", 2000);
-            if (r == null)
+            if (SnapMode || dir == null) return;
+            var exe = FindExe;
+            if (FindSupportsIn(exe))
             {
-                var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Hallow Find", "HallowFind.exe");
-                if (File.Exists(exe)) { try { Process.Start(exe); r = "ok"; } catch { } }
+                try { Process.Start(new ProcessStartInfo(exe, FindArgs(dir)) { UseShellExecute = false }); Flash("magnifying-glass", "Hallow Find is searching inside " + Places.Pretty(dir) + ".", 3); return; }
+                catch (Exception e) { Flash("triangle-exclamation", "Hallow Find didn't start: " + e.Message, 4); return; }
             }
+            var r = Family.Send("Find", "open", 2000);
+            if (r == null && File.Exists(exe)) { try { Process.Start(exe); r = "ok"; } catch { } }
             if (r == null) { Flash("magnifying-glass", "Hallow Find isn't installed. The filter box here searches this folder (Enter) - with Hallow Find's index once it's installed.", 5); return; }
-            Flash("magnifying-glass", "Hallow Find is open. To stay inside this folder, add  in:" + Path.GetFileName(dir.TrimEnd('\\')) + "  to your search.", 5);
+            Flash("magnifying-glass", "Hallow Find is open. To stay inside this folder, add  in:" + Path.GetFileName(dir.TrimEnd('\\')) + "  to your search (Hallow Find 1.1 does that by itself).", 5);
+        }
+
+        // ================================================================ zips (read only; extraction goes through IFileOperation)
+        SizeJob BackgroundJob(string title) { var j = new SizeJob { Title = title, Name = title }; lock (Jobs) Jobs.Add(j); FireJobs(); return j; }
+        void EndJob(SizeJob j) { lock (Jobs) Jobs.Remove(j); FireJobs(); }
+        // a file inside a zip: extracted to Hallow's temp folder, then opened with its app
+        public void OpenFromZip(FileEntry e, Window owner)
+        {
+            if (SnapMode || e == null) return;
+            var job = BackgroundJob("Opening " + e.Name + " from the zip");
+            new Thread(() =>
+            {
+                string p = null, err = null; try { p = ZipBrowse.ToTemp(e); } catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() => { EndJob(job); if (p != null) ShellOpen(p, owner); else Flash("triangle-exclamation", "Couldn't take it out of the zip" + (err != null ? ": " + err : "."), 4); }));
+            }) { IsBackground = true, Name = "zip open" }.Start();
+        }
+        // zip entries (null = everything) -> staging -> IFileOperation copy into dest (a new folder named after the zip when asked)
+        public void ExtractZip(string zip, IList<string> entries, string dest, string intoFolder, IntPtr owner, Action<OpResult> done)
+        {
+            if (SnapMode) return;
+            var job = BackgroundJob("Unpacking " + Path.GetFileName(zip)); var stop = job.Cts.Token;
+            new Thread(() =>
+            {
+                string stage = null, err = null; List<string> tops = null;
+                try
+                {
+                    stage = TempArea.New("stage");
+                    var into = intoFolder == null ? stage : Path.Combine(stage, intoFolder);
+                    Directory.CreateDirectory(into);
+                    var made = ZipBrowse.Extract(zip, entries ?? ZipBrowse.TopEntries(zip), into, stop, b => job.Bytes = b);
+                    tops = intoFolder == null ? made : new List<string> { into };
+                }
+                catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() =>
+                {
+                    EndJob(job);
+                    if (job.Cancelled || err != null || tops == null || tops.Count == 0)
+                    {
+                        TempArea.Remove(stage);
+                        if (!job.Cancelled) Flash("triangle-exclamation", err != null ? "Couldn't unpack the zip: " + err : "Nothing to unpack.", 4);
+                        if (done != null) done(new OpResult { Error = err ?? "nothing", Cancelled = job.Cancelled, Hr = -1 });
+                        return;
+                    }
+                    Ops.Start(new OpRequest { Kind = OpKind.Copy, Sources = tops, DestFolder = dest, Owner = owner, Title = "Extracting " + (tops.Count == 1 ? "\"" + Path.GetFileName(tops[0]) + "\"" : tops.Count + " items") + " to " + Places.Pretty(dest) }, r =>
+                    {
+                        new Thread(() => TempArea.Remove(stage)) { IsBackground = true }.Start();
+                        if (!r.Ok && !r.Cancelled && r.Error != null) Flash("triangle-exclamation", r.Error, 4);
+                        if (done != null) done(r);
+                    });
+                }));
+            }) { IsBackground = true, Name = "zip extract" }.Start();
+        }
+        // "Compress to .zip": built in staging (the sources are only read), then copied into dest through IFileOperation
+        public void Compress(List<string> sources, string dest, IntPtr owner, Action<OpResult> done)
+        {
+            if (SnapMode || sources.Count == 0) return;
+            var name = ZipBrowse.ZipNameFor(sources, dest);
+            var job = BackgroundJob("Compressing to " + name); var stop = job.Cts.Token;
+            new Thread(() =>
+            {
+                string stage = null, err = null, zip = null;
+                try { stage = TempArea.New("stage"); zip = Path.Combine(stage, name); ZipBrowse.Compress(sources, zip, stop, b => job.Bytes = b); }
+                catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() =>
+                {
+                    EndJob(job);
+                    if (job.Cancelled || err != null) { TempArea.Remove(stage); if (err != null) Flash("triangle-exclamation", "Couldn't make the zip: " + err, 4); if (done != null) done(new OpResult { Error = err ?? "stopped", Cancelled = job.Cancelled, Hr = -1 }); return; }
+                    Ops.Start(new OpRequest { Kind = OpKind.Copy, Sources = new List<string> { zip }, DestFolder = dest, Owner = owner, Title = "Adding " + name + " to " + Places.Pretty(dest) }, r =>
+                    {
+                        new Thread(() => TempArea.Remove(stage)) { IsBackground = true }.Start();
+                        if (done != null) done(r);
+                    });
+                }));
+            }) { IsBackground = true, Name = "zip compress" }.Start();
         }
         public void CalculateSize(FileEntry e, string folder)
         {

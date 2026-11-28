@@ -21,10 +21,10 @@ namespace HallowFiles
 {
     public class PreviewPane : Border
     {
-        static readonly HashSet<string> TextExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt", ".md", ".log", ".ini", ".cfg", ".conf", ".json", ".xml", ".yml", ".yaml", ".toml", ".csv", ".tsv",
+        public static readonly HashSet<string> TextExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".txt", ".md", ".log", ".ini", ".cfg", ".conf", ".json", ".xml", ".yml", ".yaml", ".toml", ".csv", ".tsv",
             ".cs", ".c", ".h", ".cpp", ".hpp", ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".lua", ".sh", ".ps1", ".psm1", ".bat", ".cmd",
             ".html", ".htm", ".css", ".scss", ".sql", ".xaml", ".csproj", ".sln", ".props", ".targets", ".gitignore", ".gitattributes", ".editorconfig", ".reg", ".srt", ".vtt", ".nfo", ".swift", ".dart", ".vue", ".svg" };
-        static readonly HashSet<string> ImageExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".ico", ".webp", ".heic", ".heif", ".jxr", ".wdp", ".dds", ".avif" };
+        public static readonly HashSet<string> ImageExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".ico", ".webp", ".heic", ".heif", ".jxr", ".wdp", ".dds", ".avif" };
         static readonly HashSet<string> MediaExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".webm", ".m4v", ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma" };
 
         readonly Controller c;
@@ -78,17 +78,33 @@ namespace HallowFiles
             facts.Children.Clear(); body.Content = null;
             if (!e.IsDir) Fact("Size", Fmt.Size(e.Size) + (e.Size >= 1024 ? " (" + e.Size.ToString("N0") + " bytes)" : ""));
             Fact("Modified", e.DateText);
-            if (e.RelFolder != null) Fact("Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
+            bool recycled = e.Virtual && e.ZipEntry == null;
+            if (e.RelFolder != null) Fact(recycled ? "From" : "Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
+            if (e.Cloud != CloudState.None) Fact("Status", e.StatusText);
             if (e.IsDir)
             {
+                if (e.Virtual) return;
                 Fact("Contains", e.FolderSize >= 0 ? Fmt.Size(e.FolderSize) : "");
                 body.Content = Ui.Btn("Calculate folder size", "Adds up everything inside (in the background)", () => c.CalculateSize(e, null));
                 return;
             }
             if (e.IsCloudOnly) { body.Content = Note("This file is online only. Previewing it would download it, so Hallow Files doesn't - open it to download."); return; }
             if (Snap.On) return;
-            var path = e.FullPath; var ext = e.Ext;
-            if (ImageExt.Contains(ext)) LoadImage(path, gen);
+            if (recycled) { body.Content = Note("In the Recycle Bin. Restore it to open it."); return; }
+            if (e.Virtual)
+            {
+                // inside a zip: preview a temp copy (small files only)
+                if (e.Size > 32L * 1024 * 1024) { body.Content = Note("Inside a zip and too big to preview here - open it to see it."); return; }
+                Async(gen, () => ZipBrowse.ToTemp(e), r => { var p = r as string; if (p != null) LoadByType(e, p, gen); else body.Content = Note("Couldn't read it from the zip."); });
+                return;
+            }
+            LoadByType(e, e.FullPath, gen);
+        }
+        void LoadByType(FileEntry e, string path, int gen)
+        {
+            var ext = e.Ext;
+            if (ext == ".zip" && !e.Virtual) LoadZip(path, gen);
+            else if (ImageExt.Contains(ext)) LoadImage(path, gen);
             else if (TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) LoadText(path, gen, e.Size);
             else if (MediaExt.Contains(ext)) LoadMedia(path, gen);
             else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty) ShowHandler(path, ext);
@@ -129,6 +145,24 @@ namespace HallowFiles
                 var a = r as object[]; var img = a == null ? null : a[0] as ImageSource;
                 if (a != null && a[1] != null) Fact("Dimensions", (string)a[1]);
                 body.Content = img == null ? (UIElement)Note("Windows can't decode this image here.") : new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top };
+            });
+        }
+        // a .zip: what's inside (read from its directory only)
+        void LoadZip(string path, int gen)
+        {
+            Async(gen, () =>
+            {
+                using (var z = System.IO.Compression.ZipFile.OpenRead(path))
+                {
+                    long total = z.Entries.Sum(x => x.Length);
+                    var names = z.Entries.Select(x => x.FullName).Where(n => n.Length > 0).Take(400).ToList();
+                    return new object[] { z.Entries.Count, total, string.Join("\n", names) + (z.Entries.Count > 400 ? "\n..." : "") };
+                }
+            }, r =>
+            {
+                var a = r as object[]; if (a == null) { body.Content = Note("Windows says this zip is damaged or not a zip."); return; }
+                Fact("Entries", ((int)a[0]).ToString("N0")); Fact("Unpacked", Fmt.Size((long)a[1]));
+                body.Content = new TextBox { Style = Ui.St("Code"), Text = (string)a[2] };
             });
         }
         void LoadText(string path, int gen, long size)

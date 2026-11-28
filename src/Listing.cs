@@ -24,6 +24,9 @@ namespace HallowFiles
         public static bool ShowExtensions = true;
         public string Name, Folder;          // Folder = the folder it's in (shared string)
         public uint Attr; public long Size, Modified;   // Modified = FILETIME (UTC)
+        public long Created;                  // FILETIME (UTC), from the same FindFirstFileEx record (free)
+        public bool Virtual;                  // not a file on disk: an entry inside a zip, or an item in the Recycle Bin
+        public string ZipEntry;               // inside a zip: the entry's full name ("docs/a.txt"; folders end with "/")
         public long FolderSize = -1;          // folders: worked out on demand (-1 = not yet, -2 = working)
         public string RelFolder;              // search results: the folder relative to where the search started
         public double Share;                  // "What's using space": share of the folder (0..1)
@@ -55,6 +58,21 @@ namespace HallowFiles
         public long SortSize { get { return IsDir ? Math.Max(0, FolderSize) : Size; } }
         public string Tip { get { return Name + "\n" + TypeText + (IsDir ? "" : "\n" + Fmt.Size(Size)) + "\n" + DateText + (IsCloudOnly ? "\nOnline only (OneDrive / cloud) - opening downloads it" : ""); } }
 
+        // ---- 1.1 columns: Date created (free), cloud status (from the attributes), dimensions / duration (property system, lazily)
+        string createdText;
+        public string CreatedText { get { if (createdText == null) createdText = Fmt.Date(Created); return createdText; } }
+        public CloudState Cloud { get { return Virtual ? CloudState.None : CloudStatus.Of(Attr, CloudStatus.InCloudFolder(Folder)); } }
+        public Geometry StatusGeo { get { return CloudStatus.Icon(Cloud); } }
+        public Brush StatusBrush { get { return CloudStatus.Brush(Cloud); } }
+        public string StatusText { get { return CloudStatus.Text(Cloud); } }
+        int props;                            // 0 = not asked, 1 = asked, 2 = known
+        public string Dims, Duration; public long DimsPixels, DurationTicks;
+        public string DimsText { get { AskProps(); return Dims ?? ""; } }
+        public string DurationText { get { AskProps(); return Duration ?? ""; } }
+        void AskProps() { if (props == 0 && !Virtual && !IsDir && PropCache.Wants(Ext)) { props = 1; PropCache.Request(this); } }
+        public bool PropsKnown { get { return props == 2; } }
+        public void PropsArrived(string dims, long pixels, string duration, long ticks) { Dims = dims; DimsPixels = pixels; Duration = duration; DurationTicks = ticks; props = 2; Raise("DimsText"); Raise("DurationText"); }
+
         ImageSource icon, thumb;
         // a placeholder is never kept: a recycled row asks again, so nothing waits forever on a dropped request
         public ImageSource Icon { get { if (icon != null) return icon; var s = IconCache.Small(this); if (!IconCache.IsPlaceholder(s)) icon = s; return s; } set { icon = value; Raise("Icon"); } }
@@ -73,7 +91,7 @@ namespace HallowFiles
             Attr = attr; Size = size; Modified = modified;
             if (dateChanged) { dateText = null; Raise("DateText"); }
             if (sizeChanged) Raise("SizeText");
-            if (attrChanged) { Raise("Opacity"); }
+            if (attrChanged) { Raise("Opacity"); Raise("StatusGeo"); Raise("StatusBrush"); Raise("StatusText"); }
             if (sizeChanged || dateChanged) { if (thumb != null && !IconCache.IsPlaceholder(thumb)) { thumb = null; Raise("Thumb"); } }
         }
         public void SizeKnown(long bytes) { FolderSize = bytes; Raise("SizeText"); }
@@ -184,6 +202,10 @@ namespace HallowFiles
             switch (key)
             {
                 case "date": k = (a, b) => a.Modified.CompareTo(b.Modified); break;
+                case "created": k = (a, b) => a.Created.CompareTo(b.Created); break;
+                case "dims": k = (a, b) => a.DimsPixels.CompareTo(b.DimsPixels); break;
+                case "duration": k = (a, b) => a.DurationTicks.CompareTo(b.DurationTicks); break;
+                case "status": k = (a, b) => ((int)a.Cloud).CompareTo((int)b.Cloud); break;
                 case "size": k = (a, b) => a.SortSize.CompareTo(b.SortSize); break;
                 case "type": k = (a, b) => string.Compare(a.TypeText, b.TypeText, StringComparison.CurrentCultureIgnoreCase); break;
                 case "folder": k = (a, b) => Natural.Compare(a.RelFolder, b.RelFolder); break;
@@ -248,7 +270,7 @@ namespace HallowFiles
                 {
                     var n = d.Name;
                     if (n == "." || n == "..") continue;
-                    list.Add(new FileEntry(folder, n, d.Attributes, ((long)d.SizeHigh << 32) | d.SizeLow, ((long)d.WrittenHigh << 32) | d.WrittenLow));
+                    list.Add(new FileEntry(folder, n, d.Attributes, ((long)d.SizeHigh << 32) | d.SizeLow, ((long)d.WrittenHigh << 32) | d.WrittenLow) { Created = ((long)d.CreatedHigh << 32) | d.CreatedLow });
                     if ((first && (list.Count >= firstBatch || sw.ElapsedMilliseconds >= firstMs)) || list.Count >= 8192)
                     {
                         if (stop.IsCancellationRequested) return null;
@@ -269,7 +291,7 @@ namespace HallowFiles
             if (h == Native.Invalid) return null;
             Native.FindClose(h);
             var folder = Path.GetDirectoryName(full); if (folder == null) return null;
-            return new FileEntry(folder, d.Name, d.Attributes, ((long)d.SizeHigh << 32) | d.SizeLow, ((long)d.WrittenHigh << 32) | d.WrittenLow);
+            return new FileEntry(folder, d.Name, d.Attributes, ((long)d.SizeHigh << 32) | d.SizeLow, ((long)d.WrittenHigh << 32) | d.WrittenLow) { Created = ((long)d.CreatedHigh << 32) | d.CreatedLow };
         }
     }
 
@@ -293,7 +315,14 @@ namespace HallowFiles
         readonly object qLock = new object(); readonly HashSet<string> pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase); bool overflow;
         Stopwatch clock; DateTime lastRebuild;
 
-        public FolderModel(string path, Dispatcher dispatcher) { Path = path; ui = dispatcher; }
+        public readonly string Kind;                      // fs | zip | recycle
+        public IRecycleBin RecycleSource;                 // the Recycle Bin view's source (real, or a fake in tests)
+        public FolderModel(string path, Dispatcher dispatcher)
+        {
+            Path = path; ui = dispatcher;
+            Kind = path == RecycleBin.Key ? "recycle" : ZipPath.IsZip(path) ? "zip" : "fs";
+        }
+        public bool IsVirtual { get { return Kind != "fs"; } }
         public int TotalCount { get { return all.Count(e => Visible(e)); } }
         public IEnumerable<FileEntry> All { get { return all; } }
         public string Filter { get { return filter; } set { SetFilter(value); } }
@@ -327,8 +356,25 @@ namespace HallowFiles
             all.Clear(); byName.Clear(); View.ResetTo(new List<FileEntry>());
             Loading = true; Error = null; FirstBatchMs = FullMs = -1; clock = Stopwatch.StartNew(); lastRebuild = DateTime.MinValue;
             Fire();
-            if (!IsSearch) StartWatcher();
             var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = !SpaceMode;
+            if (Kind != "fs" && !IsSearch)
+            {
+                // a zip (read only, System.IO.Compression) or the Recycle Bin (the shell's namespace): listed whole, no watcher
+                var kind = Kind; var bin = RecycleSource ?? RecycleBin.Default;
+                var vt = new Thread(() =>
+                {
+                    string err = null; List<FileEntry> got = null;
+                    try { got = kind == "zip" ? ZipBrowse.List(path) : bin.List(); } catch (Exception e) { err = e.Message; }
+                    if (got == null) got = new List<FileEntry>();
+                    var dict = new Dictionary<string, FileEntry>(got.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(got.Count);
+                    foreach (var e in got) { var key = kind == "recycle" ? e.Name + "\u0001" + e.Tag : e.Name; if (!dict.ContainsKey(key)) { dict[key] = e; unique.Add(e); } }
+                    try { unique.Sort(Sorter.For(sortKey, desc, foldersFirst)); } catch { }
+                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { FirstBatchMs = clock.Elapsed.TotalMilliseconds; DoneSorted(unique, dict, sortKey, desc, foldersFirst, err); } }), DispatcherPriority.Normal);
+                }) { IsBackground = true, Name = "list " + kind };
+                vt.SetApartmentState(ApartmentState.STA); vt.Start();
+                return;
+            }
+            if (!IsSearch) StartWatcher();
             // the walker thread also does the heavy part at the end (sorting every entry, the name lookup), so the UI thread only
             // swaps lists: a 100,000-file folder never blocks the window for the length of a sort
             var t = new Thread(() =>

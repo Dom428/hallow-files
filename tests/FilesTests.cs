@@ -24,7 +24,7 @@ namespace HallowFind
 
 namespace HallowFiles.Tests
 {
-    public static class Run
+    public static partial class Run
     {
         static int pass, fail;
         static void Ok(bool c, string name) { if (c) { pass++; Console.WriteLine("ok   " + name); } else { fail++; Console.WriteLine("FAIL " + name); } }
@@ -60,6 +60,14 @@ namespace HallowFiles.Tests
                 DefaultFm();
                 DragRules();
                 PreviewBits();
+                // 1.1
+                ZipFolders();
+                CloudStatusMapping();
+                PropertyColumns();
+                ViewMemory();
+                QuickLookNavigation();
+                RecycleBinView();
+                Polish();
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

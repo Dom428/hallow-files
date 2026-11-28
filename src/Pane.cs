@@ -29,9 +29,11 @@ namespace HallowFiles
         public Loc Loc; public FolderModel Model;
         public readonly List<Loc> Back = new List<Loc>(), Fwd = new List<Loc>();
         public string View = "details", Sort = "name"; public bool Desc;
+        public List<string> Columns;                 // besides Name (Cols.All keys); null = not decided yet for this folder
         public SizeColumnJob SizeJob; public bool SpaceMode;
         public Border Header; public TextBlock HeaderText; public Image HeaderIcon;
-        public string Title { get { return Loc.Query != null ? "Search: " + Loc.Query : Places.Pretty(Loc.Path); } }
+        public string Title { get { return Loc.Query != null ? "Search: " + Loc.Query : RecycleBin.Is(Loc.Path) ? "Recycle Bin" : Places.Pretty(Loc.Path); } }
+        public string Kind { get { return Loc.IsHome ? "home" : RecycleBin.Is(Loc.Path) ? "recycle" : Model != null ? Model.Kind : ZipPath.IsZip(Loc.Path) ? "zip" : "fs"; } }
         public TabState State() { return new TabState { Path = Loc.Path, View = View, Sort = Sort, Desc = Desc }; }
     }
 
@@ -50,6 +52,10 @@ namespace HallowFiles
         {
             return T("<TextBlock Text=\"{Binding " + prop + "}\" TextTrimming=\"CharacterEllipsis\" Margin=\"4,0\"" + (muted ? " Foreground=\"{DynamicResource Muted}\"" : "") + (right ? " TextAlignment=\"Right\"" : "") + "/>");
         }
+        public static DataTemplate StatusCell()
+        {
+            return T("<Grid Background=\"Transparent\" ToolTip=\"{Binding StatusText}\" Margin=\"4,0\"><Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"13\" Height=\"13\" HorizontalAlignment=\"Left\" VerticalAlignment=\"Center\"/></Grid>");
+        }
         public static DataTemplate ShareCell()
         {
             return T("<DockPanel Margin=\"4,0\"><TextBlock Text=\"{Binding ShareText}\" Width=\"44\" TextAlignment=\"Right\" DockPanel.Dock=\"Right\" Foreground=\"{DynamicResource Muted}\"/>" +
@@ -58,7 +64,8 @@ namespace HallowFiles
         public static DataTemplate Tile()
         {
             return T("<StackPanel Width=\"116\" Opacity=\"{Binding Opacity}\" Margin=\"0,10,0,4\" ToolTip=\"{Binding Tip}\" ToolTipService.InitialShowDelay=\"900\">" +
-                "<Image Source=\"{Binding Thumb}\" Width=\"76\" Height=\"76\" Stretch=\"Uniform\" HorizontalAlignment=\"Center\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
+                "<Grid Width=\"76\" Height=\"76\" HorizontalAlignment=\"Center\"><Image Source=\"{Binding Thumb}\" Width=\"76\" Height=\"76\" Stretch=\"Uniform\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
+                "<Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"14\" Height=\"14\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Bottom\" Margin=\"0,0,-4,-2\" ToolTip=\"{Binding StatusText}\"/></Grid>" +
                 "<Grid Margin=\"4,6,4,0\"><TextBlock Text=\"{Binding DisplayName}\" TextWrapping=\"Wrap\" TextTrimming=\"CharacterEllipsis\" MaxHeight=\"34\" TextAlignment=\"Center\" FontSize=\"12\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></StackPanel>");
         }
     }
@@ -73,8 +80,10 @@ namespace HallowFiles
         public readonly TextBox FilterBox;
         public readonly ListView List = new ListView();
         readonly GridView grid = new GridView();
-        GridViewColumn nameCol, dateCol, typeCol, sizeCol, folderCol, shareCol;
+        GridViewColumn nameCol, folderCol, shareCol;
+        readonly Dictionary<string, GridViewColumn> cols = new Dictionary<string, GridViewColumn>();
         readonly ContentControl home = new ContentControl();
+        readonly Border banner = new Border { Visibility = Visibility.Collapsed, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 0, 6, 6), CornerRadius = new CornerRadius(8) };
         readonly TextBlock overlay = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 60, 20, 0), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 13 };
         readonly TextBlock status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly Button back, fwd, up;
@@ -89,6 +98,7 @@ namespace HallowFiles
             var root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // 1.1: the zip / Recycle Bin bar
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
 
@@ -131,11 +141,13 @@ namespace HallowFiles
             var body = new Grid();
             body.Children.Add(List); body.Children.Add(home); body.Children.Add(overlay);
             overlay.Foreground = Ui.Res("Muted"); overlay.IsHitTestVisible = false;
-            Grid.SetRow(body, 2); root.Children.Add(body);
+            banner.Background = Ui.Res("Panel"); banner.BorderBrush = Ui.Res("Line"); banner.BorderThickness = new Thickness(1);
+            Grid.SetRow(banner, 2); root.Children.Add(banner);
+            Grid.SetRow(body, 3); root.Children.Add(body);
 
             // ---- status
             var st = new DockPanel { Margin = new Thickness(12, 0, 12, 0) }; status.Foreground = Ui.Res("Muted");
-            st.Children.Add(status); Grid.SetRow(st, 3); root.Children.Add(st);
+            st.Children.Add(status); Grid.SetRow(st, 4); root.Children.Add(st);
             root.Children.Add(focusLine);
             Child = root;
             Background = Ui.Res("Bg");
@@ -159,18 +171,22 @@ namespace HallowFiles
             List.Resources[SystemColors.ControlBrushKey] = Ui.Res("Bg");   // the scroll bars' corner square
             grid.ColumnHeaderContainerStyle = Ui.St("ColHead");
             nameCol = Col("Name", "name", 320, Templates.NameCell());
-            dateCol = Col("Date modified", "date", 150, Templates.TextCell("DateText", true, false));
-            typeCol = Col("Type", "type", 140, Templates.TextCell("TypeText", true, false));
-            sizeCol = Col("Size", "size", 96, Templates.TextCell("SizeText", false, true));
+            cols["status"] = Col("Status", "status", 58, Templates.StatusCell());
+            cols["date"] = Col("Date modified", "date", 150, Templates.TextCell("DateText", true, false));
+            cols["created"] = Col("Date created", "created", 150, Templates.TextCell("CreatedText", true, false));
+            cols["type"] = Col("Type", "type", 140, Templates.TextCell("TypeText", true, false));
+            cols["size"] = Col("Size", "size", 96, Templates.TextCell("SizeText", false, true));
+            cols["dims"] = Col("Dimensions", "dims", 104, Templates.TextCell("DimsText", true, false));
+            cols["duration"] = Col("Duration", "duration", 80, Templates.TextCell("DurationText", true, true));
             folderCol = Col("Folder", "folder", 220, Templates.TextCell("FolderText", true, false));
             shareCol = Col("Share", "size", 150, Templates.ShareCell());
-            grid.Columns.Add(nameCol); grid.Columns.Add(dateCol); grid.Columns.Add(typeCol); grid.Columns.Add(sizeCol);
+            grid.Columns.Add(nameCol); foreach (var k in Cols.Default) grid.Columns.Add(cols[k]);
             List.View = grid;
             List.AllowDrop = true;
             List.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler(HeaderClick));
             List.MouseDoubleClick += (s, e) => { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && e.ChangedButton == MouseButton.Left) { w.Open(this, new List<FileEntry> { it }, false); e.Handled = true; } };
             List.SelectionChanged += (s, e) => { UpdateStatus(); w.SelectionChanged(this); };
-            List.ContextMenuOpening += (s, e) => { e.Handled = true; ShowMenu(e.OriginalSource as DependencyObject); };
+            List.ContextMenuOpening += (s, e) => { e.Handled = true; if (InHeader(e.OriginalSource as DependencyObject)) ColumnMenu(); else ShowMenu(e.OriginalSource as DependencyObject); };
             List.PreviewMouseRightButtonDown += (s, e) =>
             {
                 var it = ItemAt(e.OriginalSource as DependencyObject);
@@ -181,7 +197,7 @@ namespace HallowFiles
             {
                 if (e.ChangedButton == MouseButton.XButton1) { GoBack(); e.Handled = true; }
                 else if (e.ChangedButton == MouseButton.XButton2) { GoForward(); e.Handled = true; }
-                else if (e.ChangedButton == MouseButton.Middle) { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && it.IsDir) { NewTab(it.FullPath, false); e.Handled = true; } }
+                else if (e.ChangedButton == MouseButton.Middle) { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && it.IsDir && Kind != "recycle") { NewTab(it.FullPath, false); e.Handled = true; } }
             };
             List.MouseLeftButtonDown += (s, e) => { if (ItemAt(e.OriginalSource as DependencyObject) == null) { List.SelectedItems.Clear(); List.Focus(); } };
             List.SizeChanged += (s, e) => FitName();
@@ -195,28 +211,104 @@ namespace HallowFiles
             var hc = new GridViewColumnHeader { Content = header, Tag = key };
             return new GridViewColumn { Header = hc, Width = width, CellTemplate = cell };
         }
-        // Name takes what's left; in a narrow pane (dual pane, preview open) Type and then Date step aside instead of a sideways scroll
+        // the columns the tab wants, in order (the Recycle Bin and searches have their own); Name first
+        public List<string> WantedColumns(Tab t)
+        {
+            if (t == null) return Cols.Default.ToList();
+            if (t.Kind == "recycle") return new List<string> { "date", "type", "size" };
+            if (t.Columns == null)
+            {
+                var l = c.S.DefaultColumns;
+                if (t.Kind == "fs" && t.Loc.Query == null && CloudStatus.InCloudFolder(t.Loc.Path) && !l.Contains("status")) l.Insert(0, "status");
+                t.Columns = l;
+            }
+            return Cols.Clean(t.Columns);
+        }
+        // rebuilds the header row for the active tab, then fits it
+        void ApplyColumns()
+        {
+            var t = Active; var want = WantedColumns(t);
+            bool search = t != null && t.Loc.Query != null, recycle = t != null && t.Kind == "recycle", space = t != null && t.SpaceMode;
+            var list = new List<GridViewColumn> { nameCol };
+            if (search || recycle) list.Add(folderCol);
+            foreach (var k in want) list.Add(cols[k]);
+            if (space) list.Add(shareCol);
+            if (!grid.Columns.SequenceEqual(list)) { grid.Columns.Clear(); foreach (var x in list) grid.Columns.Add(x); }
+            shown = want; UpdateHeaders(); FitName();
+        }
+        List<string> shown = Cols.Default.ToList();
+        // Name takes what's left; in a narrow pane (dual pane, preview open) the less important columns step aside instead of a
+        // sideways scroll: Date created, Dimensions, Duration, Type, Status, then Date modified (Size always stays)
         public void FitName()
         {
             if (List.View != grid || List.ActualWidth <= 0) return;
             double room = List.ActualWidth - 30;
+            cols["size"].Width = room < 520 ? 84 : 96; cols["date"].Width = room < 640 ? 146 : 156; cols["created"].Width = cols["date"].Width;
             bool search = grid.Columns.Contains(folderCol), share = grid.Columns.Contains(shareCol);
-            double extra = (search ? folderCol.Width : 0) + (share ? shareCol.Width : 0);
-            sizeCol.Width = room < 520 ? 84 : 96; dateCol.Width = room < 640 ? 146 : 156;
-            bool showType = room - extra >= 170 + dateCol.Width + 140 + sizeCol.Width;
-            bool showDate = room - extra >= 150 + dateCol.Width + sizeCol.Width;
-            if (!showType && grid.Columns.Contains(typeCol)) grid.Columns.Remove(typeCol);
-            if (!showDate && grid.Columns.Contains(dateCol)) grid.Columns.Remove(dateCol);
-            if (showDate && !grid.Columns.Contains(dateCol)) grid.Columns.Insert(grid.Columns.IndexOf(nameCol) + (search ? 2 : 1), dateCol);
-            if (showType && !grid.Columns.Contains(typeCol)) grid.Columns.Insert(grid.Columns.IndexOf(dateCol) + 1, typeCol);
+            double fixedW = (search ? folderCol.Width : 0) + (share ? shareCol.Width : 0);
+            var keep = shown.ToList();
+            foreach (var drop in new[] { "created", "dims", "duration", "type", "status", "date" })
+            {
+                if (room - fixedW - keep.Sum(k => cols[k].Width) >= 170) break;
+                keep.Remove(drop);
+            }
+            var list = new List<GridViewColumn> { nameCol };
+            if (search) list.Add(folderCol);
+            foreach (var k in shown) if (keep.Contains(k)) list.Add(cols[k]);
+            if (share) list.Add(shareCol);
+            if (!grid.Columns.SequenceEqual(list)) { grid.Columns.Clear(); foreach (var x in list) grid.Columns.Add(x); }
             double others = grid.Columns.Where(x => x != nameCol).Sum(x => x.Width);
             nameCol.Width = Math.Max(150, room - others);
+        }
+        public List<string> VisibleColumnKeys { get { return grid.Columns.Select(x => (string)((GridViewColumnHeader)x.Header).Tag).ToList(); } }   // tests
+        static bool InHeader(DependencyObject d) { while (d != null) { if (d is GridViewColumnHeader || d is GridViewHeaderRowPresenter) return true; if (d is ListViewItem) return false; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); } return false; }
+        // right-click on the header row: the column chooser
+        void ColumnMenu()
+        {
+            var t = Active; if (t == null || t.Model == null || t.Kind == "recycle") return;
+            var m = new ContextMenu { Placement = PlacementMode.MousePoint };
+            foreach (var k in Cols.All)
+            {
+                var key = k; bool on = WantedColumns(t).Contains(k);
+                var mi = new MenuItem { Header = Cols.Label(k), IsCheckable = true, IsChecked = on, StaysOpenOnClick = true };
+                mi.Click += (s, e) => ToggleColumn(key);
+                m.Items.Add(mi);
+            }
+            m.Items.Add(new Separator());
+            var def = new MenuItem { Header = "Use these columns for new folders" }; def.Click += (s, e) => { c.S.Columns = WantedColumns(t); c.S.Save(); c.Flash("table-list", "New folders start with these columns.", 2); };
+            var reset = new MenuItem { Header = "Reset this folder's columns" }; reset.Click += (s, e) => { t.Columns = null; ApplyColumns(); Remember(); };
+            m.Items.Add(def); m.Items.Add(reset);
+            m.IsOpen = true;
+        }
+        public void ToggleColumn(string key)
+        {
+            var t = Active; if (t == null) return;
+            var l = WantedColumns(t); if (l.Contains(key)) l.Remove(key); else l.Add(key);
+            t.Columns = Cols.Clean(l);
+            if (!t.Columns.Contains(t.Sort) && t.Sort != "name" && t.Sort != "folder" && key == t.Sort) SetSort("name", false);
+            ApplyColumns(); Remember();
+        }
+        public void SetColumns(List<string> keys) { if (Active == null) return; Active.Columns = Cols.Clean(keys); ApplyColumns(); Remember(); }
+        // per-folder view memory: what this folder looks like now (view, sort, columns)
+        void Remember()
+        {
+            var t = Active; if (t == null || t.Loc.Path == null || t.Loc.Query != null || t.SpaceMode || t.Kind == "recycle") return;
+            c.S.RememberView(t.Loc.Path, t.View, t.Sort, t.Desc, t.Columns); c.SaveSettingsSoon();
+        }
+        // a folder opened in a tab: its remembered look, else the tab keeps its view / sort and gets the default columns
+        static void Recall(Controller c, Tab t)
+        {
+            if (t.Loc.Path == null || t.Loc.Query != null) return;
+            var fv = c.S.ViewFor(t.Loc.Path);
+            if (fv != null) { t.View = fv.View == "icons" ? "icons" : "details"; t.Sort = fv.Sort ?? "name"; t.Desc = fv.Desc; t.Columns = fv.Columns == null ? null : Cols.Clean(fv.Columns); }
+            else t.Columns = null;
+            if (t.Kind == "recycle") { t.Sort = t.Sort == "name" || t.Sort == "size" || t.Sort == "type" ? t.Sort : "date"; if (fv == null) { t.Sort = "date"; t.Desc = true; } t.View = "details"; }
         }
         void HeaderClick(object s, RoutedEventArgs e)
         {
             var h = e.OriginalSource as GridViewColumnHeader; if (h == null || h.Tag == null || Active == null || Active.Model == null) return;
             var key = (string)h.Tag;
-            bool desc = key == Active.Sort ? !Active.Desc : key == "date" || key == "size";
+            bool desc = key == Active.Sort ? !Active.Desc : key == "date" || key == "size" || key == "created" || key == "dims" || key == "duration";
             SetSort(key, desc);
         }
         public void SetSort(string key, bool desc)
@@ -224,14 +316,15 @@ namespace HallowFiles
             if (Active == null) return;
             Active.Sort = key; Active.Desc = desc;
             if (Active.Model != null) { var keep = SelectedNames(); Active.Model.SetSort(key, desc); Reselect(keep); }
-            UpdateHeaders(); w.SaveSessionSoon();
+            UpdateHeaders(); w.SaveSessionSoon(); Remember();
         }
         void UpdateHeaders()
         {
+            bool recycle = Active != null && Active.Kind == "recycle";
             foreach (var col in grid.Columns)
             {
                 var h = (GridViewColumnHeader)col.Header; var key = (string)h.Tag;
-                var label = h == shareCol.Header ? "Share" : col == nameCol ? "Name" : col == dateCol ? "Date modified" : col == typeCol ? "Type" : col == sizeCol ? "Size" : "Folder";
+                var label = col == shareCol ? "Share" : col == nameCol ? "Name" : col == folderCol ? (recycle ? "Original location" : "Folder") : recycle && key == "date" ? "Date deleted" : Cols.Label(key);
                 h.Content = Active != null && Active.Sort == key && col != shareCol ? label + (Active.Desc ? "  ▾" : "  ▴") : label;
             }
         }
@@ -277,7 +370,7 @@ namespace HallowFiles
         {
             if (Active == null) return;
             Active.View = view == "icons" ? "icons" : "details";
-            ApplyView(); w.SaveSessionSoon();
+            ApplyView(); w.SaveSessionSoon(); Remember();
         }
         void ApplyView()
         {
@@ -301,7 +394,7 @@ namespace HallowFiles
                 List.View = grid;
             }
             foreach (var o in keep) List.SelectedItems.Add(o);
-            FitName();
+            ApplyColumns();
         }
         VirtualizingWrapPanel Wrap { get { return FindChild<VirtualizingWrapPanel>(List); } }
         public static T FindChild<T>(DependencyObject d) where T : DependencyObject
@@ -318,6 +411,7 @@ namespace HallowFiles
         public Tab NewTab(TabState st, bool activate, bool append)
         {
             var t = new Tab { Loc = new Loc(string.IsNullOrEmpty(st.Path) ? null : st.Path, null), View = st.View ?? "details", Sort = st.Sort ?? "name", Desc = st.Desc };
+            Recall(c, t);
             int at = Active == null || append ? Tabs.Count : Tabs.IndexOf(Active) + 1;
             Tabs.Insert(at, t); BuildHeader(t); tabStrip.Children.Insert(at, t.Header);
             if (activate || Active == null) Select(t); else LoadTab(t, false);
@@ -357,11 +451,12 @@ namespace HallowFiles
         {
             t.HeaderText.Text = t.Title;
             t.HeaderIcon.Source = null;
-            var ic = Icons.Make(t.Loc.Query != null ? "magnifying-glass" : t.Loc.IsHome ? "house" : (t.Loc.Path ?? "").Length <= 3 ? "hard-drive" : "folder", 13, t == Active ? Accent.Brush : Ui.Res("Muted"));
+            var kind = t.Kind;
+            var ic = Icons.Make(t.Loc.Query != null ? "magnifying-glass" : t.Loc.IsHome ? "house" : kind == "recycle" ? "trash-can" : kind == "zip" ? "file-zipper" : (t.Loc.Path ?? "").Length <= 3 ? "hard-drive" : "folder", 13, t == Active ? Accent.Brush : Ui.Res("Muted"));
             var sp = (StackPanel)t.Header.Child; sp.Children.RemoveAt(0); ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center; sp.Children.Insert(0, ic);
             t.Header.Background = t == Active ? Ui.Res("Panel") : Brushes.Transparent;
             t.HeaderText.Foreground = t == Active ? Ui.Res("Text") : Ui.Res("Muted");
-            t.Header.ToolTip = t.Loc.Path ?? "Home";
+            t.Header.ToolTip = kind == "recycle" ? "Recycle Bin" : t.Loc.Path ?? "Home";
         }
         public void Select(Tab t)
         {
@@ -396,14 +491,14 @@ namespace HallowFiles
             {
                 if (t.Model != null) t.Model.Dispose();
                 if (t.SizeJob != null) { t.SizeJob.Cancel(); t.SizeJob = null; }
-                var m = new FolderModel(t.Loc.Path, Dispatcher) { Sort = t.Sort, Desc = t.Desc, ShowHidden = c.S.ShowHidden, IsSearch = t.Loc.Query != null, SpaceMode = t.SpaceMode };
+                var m = new FolderModel(t.Loc.Path, Dispatcher) { Sort = t.Sort, Desc = t.Desc, ShowHidden = c.S.ShowHidden, IsSearch = t.Loc.Query != null, SpaceMode = t.SpaceMode, RecycleSource = c.Bin };
                 t.Model = m;
                 var tt = t;
                 m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);
-                else { m.Load(); m.Changed += () => { if (!m.Loading && c.S.SizeColumn && tt.SizeJob == null && !m.IsSearch) StartSizes(tt); }; }
+                else { m.Load(); m.Changed += () => { if (!m.Loading && c.S.SizeColumn && tt.SizeJob == null && !m.IsSearch && !m.IsVirtual) StartSizes(tt); }; }
             }
             else if (show) ShowModel(t);
             if (show)
@@ -416,7 +511,7 @@ namespace HallowFiles
         }
         void ShowHome()
         {
-            List.ItemsSource = null; List.Visibility = Visibility.Collapsed; overlay.Text = "";
+            List.ItemsSource = null; List.Visibility = Visibility.Collapsed; overlay.Text = ""; ShowBanner(null);
             home.Content = new HomeView(c, w, this); home.Visibility = Visibility.Visible;
         }
         void ShowModel(Tab t)
@@ -425,21 +520,40 @@ namespace HallowFiles
             ApplyView();
             List.ItemsSource = t.Model.View;
             ShowSearchColumns(t);
+            ShowBanner(t);
         }
-        void ShowSearchColumns(Tab t)
+        void ShowSearchColumns(Tab t) { ApplyColumns(); }
+        // the bar above the list in a zip (read only, Extract all) and in the Recycle Bin (Restore, Empty)
+        void ShowBanner(Tab t)
         {
-            bool search = t.Loc.Query != null, space = t.SpaceMode;
-            if (search && !grid.Columns.Contains(folderCol)) grid.Columns.Insert(1, folderCol);
-            if (!search && grid.Columns.Contains(folderCol)) grid.Columns.Remove(folderCol);
-            if (space && !grid.Columns.Contains(shareCol)) grid.Columns.Add(shareCol);
-            if (!space && grid.Columns.Contains(shareCol)) grid.Columns.Remove(shareCol);
-            bool showSize = true; if (!showSize) { }
-            FitName();
+            var kind = t == null ? "home" : t.Kind;
+            if (kind != "zip" && kind != "recycle") { banner.Visibility = Visibility.Collapsed; banner.Child = null; return; }
+            var d = new DockPanel();
+            var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
+            Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Accent.Brush) }; b.Click += (s, e) => a(); return b; };
+            string msg; string icn;
+            if (kind == "zip")
+            {
+                icn = "file-zipper"; msg = "Inside a zip - read only. Open, preview or copy files out; changes need extracting first.";
+                btns.Children.Add(btn("box-open", "Extract all", "Unpack everything into a new folder next to the zip", () => w.ExtractAll(this, false)));
+            }
+            else
+            {
+                icn = "trash-can"; msg = "Recycle Bin - restore puts items back where they were deleted from.";
+                btns.Children.Add(btn("trash-can-arrow-up", "Restore", "Put the selected items back where they came from", () => w.RestoreSelected(this)));
+                btns.Children.Add(btn("trash", "Empty Recycle Bin", "Delete everything in the Recycle Bin for good (asks first)", () => w.EmptyRecycleBin(this)));
+            }
+            d.Children.Add(btns);
+            var ic = Icons.Make(icn, 13, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+            d.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Res("Muted"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            banner.Child = d; banner.Visibility = Visibility.Visible;
         }
 
         // ================================================================ navigation
         public string CurrentFolder { get { return Active == null ? null : Active.Loc.Path; } }
         public bool InFolder { get { return Active != null && Active.Loc.Path != null; } }
+        public string Kind { get { return Active == null ? "home" : Active.Kind; } }
+        public bool InRealFolder { get { return InFolder && Kind == "fs"; } }   // a folder on disk (not a zip, not the Recycle Bin)
         public void Navigate(string path) { NavigateTo(new Loc(path, null), true); }
         public void NavigateTo(Loc loc, bool history)
         {
@@ -447,8 +561,10 @@ namespace HallowFiles
             var t = Active;
             if (history && (t.Loc.Path != loc.Path || t.Loc.Query != loc.Query)) { t.Back.Add(t.Loc); if (t.Back.Count > 100) t.Back.RemoveAt(0); t.Fwd.Clear(); }
             var from = t.Loc.Query == null ? t.Loc.Path : null;
+            bool samePlace = string.Equals(t.Loc.Path, loc.Path, StringComparison.OrdinalIgnoreCase);
             t.Loc = loc; t.SpaceMode = false;
-            if (loc.Path != null && loc.Query == null) c.Visited(loc.Path);
+            if (!samePlace) Recall(c, t);
+            if (loc.Path != null && loc.Query == null && !RecycleBin.Is(loc.Path)) c.Visited(loc.Path);
             LoadTab(t, true); UpdateHeader(t);
             // going up: the folder we came from is selected (like Explorer)
             if (from != null && loc.Path != null && loc.Query == null && from.StartsWith(loc.Path, StringComparison.OrdinalIgnoreCase) && from.Length > loc.Path.Length)
@@ -480,6 +596,7 @@ namespace HallowFiles
         public void Search(string q)
         {
             if (Active == null || Active.Loc.Path == null || string.IsNullOrWhiteSpace(q)) return;
+            if (Kind != "fs") { c.Flash("magnifying-glass", Kind == "zip" ? "Search doesn't look inside zips - the filter box narrows this folder." : "The filter box narrows the Recycle Bin.", 3); return; }
             NavigateTo(new Loc(Active.Loc.Path, q.Trim()), true);
         }
         void UpdateNav()
@@ -496,7 +613,8 @@ namespace HallowFiles
             var sel = List.SelectedItems.Count;
             string s;
             if (m.IsSearch) s = (m.Loading ? "Searching... " : "") + Fmt.Count(m.View.Count, "result") + (m.SearchCapped ? " (stopped at " + Searcher.MaxResults.ToString("N0") + ")" : "") + (m.SearchVia == "index" ? "  -  from Hallow Find's index" : !m.Loading ? "  -  searched the folders" : "");
-            else s = (m.Loading ? "Listing... " : "") + Fmt.Count(m.View.Count, "item") + (m.Filter.Length > 0 ? " match the filter" : "");
+            else if (m.Kind == "recycle") s = (m.Loading ? "Reading the Recycle Bin... " : "") + Fmt.Count(m.View.Count, "item") + " in the Recycle Bin" + (m.Loading ? "" : " (" + Fmt.Size(m.View.Items.Sum(e => e.Size)) + ")") + (m.Filter.Length > 0 ? " match the filter" : "");
+            else s = (m.Loading ? "Listing... " : "") + Fmt.Count(m.View.Count, "item") + (m.Filter.Length > 0 ? " match the filter" : "") + (m.Kind == "zip" ? "  -  inside a zip (read only)" : "");
             if (sel > 0)
             {
                 long bytes = 0; bool dirs = false; foreach (FileEntry e in List.SelectedItems) { if (e.IsDir) { dirs = true; if (e.FolderSize > 0) bytes += e.FolderSize; } else bytes += e.Size; }
@@ -505,14 +623,14 @@ namespace HallowFiles
             if (Active.SizeJob != null && Active.SizeJob.Running) s += "   working out folder sizes " + Active.SizeJob.Done + " / " + Active.SizeJob.Total;
             status.Text = s;
             if (m.Error != null) overlay.Text = "Hallow Files can't open this folder:\n" + m.Error;
-            else if (!m.Loading && m.View.Count == 0) overlay.Text = m.IsSearch ? "Nothing found for \"" + m.Query + "\"." : m.Filter.Length > 0 ? "Nothing here matches \"" + m.Filter + "\"." : "This folder is empty.";
+            else if (!m.Loading && m.View.Count == 0) overlay.Text = m.IsSearch ? "Nothing found for \"" + m.Query + "\"." : m.Filter.Length > 0 ? "Nothing here matches \"" + m.Filter + "\"." : m.Kind == "recycle" ? "The Recycle Bin is empty." : "This folder is empty.";
             else overlay.Text = "";
         }
 
         // ================================================================ size column / space view
         public void StartSizes(Tab t)
         {
-            if (t.Model == null || t.Model.IsSearch || t.Loc.Path == null) return;
+            if (t.Model == null || t.Model.IsSearch || t.Loc.Path == null || t.Model.IsVirtual) return;
             if (t.SizeJob != null) t.SizeJob.Cancel();
             var job = new SizeColumnJob(); t.SizeJob = job;
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; timer.Tick += (s, e) => { if (Active == t) UpdateStatus(); };
@@ -535,7 +653,7 @@ namespace HallowFiles
         }
         public void ToggleSpace()
         {
-            if (Active == null || Active.Model == null || Active.Model.IsSearch) return;
+            if (Active == null || Active.Model == null || Active.Model.IsSearch || Active.Model.IsVirtual) return;
             var t = Active; t.SpaceMode = !t.SpaceMode; t.Model.SpaceMode = t.SpaceMode;
             if (t.SpaceMode)
             {
@@ -652,6 +770,7 @@ namespace HallowFiles
         {
             if (Active == null || Active.Model == null || Active.Loc.Path == null) return;
             var it = ItemAt(src);
+            if (it != null && !List.SelectedItems.Contains(it)) { List.SelectedItems.Clear(); List.SelectedItem = it; }
             var sel = it == null ? new List<FileEntry>() : Selected;
             w.ShowContextMenu(this, sel);
         }
@@ -687,7 +806,7 @@ namespace HallowFiles
         public bool Editing { get { return box.Visibility == Visibility.Visible; } }
         public void Edit()
         {
-            box.Text = path ?? ""; box.Visibility = Visibility.Visible; scroll.Visibility = Visibility.Hidden;
+            box.Text = RecycleBin.Is(path) ? "Recycle Bin" : path ?? ""; box.Visibility = Visibility.Visible; scroll.Visibility = Visibility.Hidden;
             BorderBrush = Accent.Brush; box.Focus(); box.SelectAll();
         }
         void EndEdit() { if (box.Visibility != Visibility.Visible) return; box.Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible; BorderBrush = Ui.Res("Line"); }
@@ -696,7 +815,7 @@ namespace HallowFiles
             if (string.IsNullOrEmpty(text)) return;
             var t = Environment.ExpandEnvironmentVariables(text.Trim('"'));
             if (t.Equals("home", StringComparison.OrdinalIgnoreCase)) { pane.Navigate(null); return; }
-            if (t.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+            if (t.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && !t.Equals("shell:RecycleBinFolder", StringComparison.OrdinalIgnoreCase))
             {
                 var item = Shell.Item(t); var p = Shell.PathOf(item); Shell.Release(item);
                 if (p == null) { pane.Dispatcher.BeginInvoke(new Action(() => { try { System.Diagnostics.Process.Start("explorer.exe", t); } catch { } })); return; }
@@ -705,7 +824,9 @@ namespace HallowFiles
             try
             {
                 if (t.Length == 2 && t[1] == ':') t += "\\";
+                if (t.Equals("Recycle Bin", StringComparison.OrdinalIgnoreCase) || t.Equals("shell:RecycleBinFolder", StringComparison.OrdinalIgnoreCase)) { pane.Navigate(RecycleBin.Key); return; }
                 if (Directory.Exists(t)) { pane.Navigate(Path.GetFullPath(t)); return; }
+                if (Controller.Current.S.OpenZipsInside && ZipPath.IsZip(Path.GetFullPath(t))) { pane.Navigate(Path.GetFullPath(t).TrimEnd('\\')); return; }
                 if (File.Exists(t)) { var full = Path.GetFullPath(t); pane.Navigate(Path.GetDirectoryName(full)); pane.SelectWhenThere(new[] { Path.GetFileName(full) }, null); return; }
             }
             catch { }
@@ -715,6 +836,7 @@ namespace HallowFiles
         {
             path = p; query = q; crumbs.Children.Clear();
             if (p == null) { pairs = null; crumbs.Children.Add(Crumb("Home", null, true)); return; }
+            if (RecycleBin.Is(p)) { pairs = null; crumbs.Children.Add(Crumb("Home", null, false)); crumbs.Children.Add(Icons.Make("chevron-right", 8, Ui.Res("Muted"))); crumbs.Children.Add(Crumb("Recycle Bin", p, true)); return; }
             var parts = new List<KeyValuePair<string, string>>();   // label, path
             var t = p.TrimEnd('\\');
             if (t.StartsWith(@"\\"))
@@ -736,7 +858,7 @@ namespace HallowFiles
             more.Click += (s, e) =>
             {
                 var menu = new ContextMenu { PlacementTarget = more, Placement = PlacementMode.Bottom };
-                for (int i = 0; i < hidden; i++) { var target = shown[i].Value; var mi = new MenuItem { Header = shown[i].Key, Icon = Icons.Make("folder", 13, Pal.B("#E8B84A")) }; mi.Click += (s2, e2) => pane.Navigate(target); menu.Items.Add(mi); }
+                for (int i = 0; i < hidden; i++) { var target = shown[i].Value; var mi = new MenuItem { Header = shown[i].Key, Icon = Icons.Make("folder", 13, Pal.B("#E8B84A")) }; mi.Click += (s2, e2) => Go(target); menu.Items.Add(mi); }
                 menu.IsOpen = true;
             };
             crumbs.Children.Add(more); moreBtn = more;
@@ -768,10 +890,14 @@ namespace HallowFiles
         {
             var b = new Button { Content = new TextBlock { Text = label, FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal }, Style = Ui.St("Flat"), Padding = new Thickness(6, 3, 6, 3), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
             if (label == "Home") b.Content = Icons.WithText("house", "Home", 12, Ui.Res("Muted"));
-            b.Click += (s, e) => pane.Navigate(target);
-            b.ToolTip = target ?? "Home";
+            if (label == "Recycle Bin") b.Content = Icons.WithText("trash-can", "Recycle Bin", 12, Ui.Res("Muted"));
+            b.Click += (s, e) => Go(target);
+            b.AddHandler(UIElement.MouseUpEvent, new MouseButtonEventHandler((s, e) => { if (e.ChangedButton == MouseButton.Middle) { pane.NewTab(target, true); e.Handled = true; } }), true);
+            b.ToolTip = (RecycleBin.Is(target) ? "Recycle Bin" : target ?? "Home") + "\nCtrl+click or middle-click: open in a new tab";
             return b;
         }
+        // a click on a crumb or a folder in its menu: Ctrl = in a new tab (like a browser)
+        void Go(string target) { if (Native.CtrlDown) pane.NewTab(target, true); else pane.Navigate(target); }
         // the arrow after a part: the folders inside it (the current one in bold)
         Button Arrow(string folder, string next)
         {
@@ -786,7 +912,8 @@ namespace HallowFiles
                     try
                     {
                         var dirs = new List<string>();
-                        DirLister.List(folder, System.Threading.CancellationToken.None, l => { foreach (var en in l) if (en.IsDir && !en.IsSystemHidden && (!en.IsHidden || Controller.Current.S.ShowHidden)) dirs.Add(en.Name); }, 4096, 1000);
+                        if (ZipPath.IsZip(folder)) dirs.AddRange(ZipBrowse.List(folder).Where(en => en.IsDir).Select(en => en.Name));
+                        else DirLister.List(folder, System.Threading.CancellationToken.None, l => { foreach (var en in l) if (en.IsDir && !en.IsSystemHidden && (!en.IsHidden || Controller.Current.S.ShowHidden)) dirs.Add(en.Name); }, 4096, 1000);
                         dirs.Sort(Natural.Compare);
                         foreach (var d in dirs.Take(400)) list.Add(new KeyValuePair<string, string>(d, Path.Combine(folder, d)));
                     }
@@ -798,7 +925,7 @@ namespace HallowFiles
                     var target = kv.Value;
                     var mi = new MenuItem { Header = kv.Key, Icon = Icons.Make("folder", 13, Pal.B("#E8B84A")) };
                     if (next != null && string.Equals(target.TrimEnd('\\'), next.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) mi.FontWeight = FontWeights.SemiBold;
-                    mi.Click += (s2, e2) => pane.Navigate(target);
+                    mi.Click += (s2, e2) => Go(target);
                     menu.Items.Add(mi);
                 }
                 menu.IsOpen = true;

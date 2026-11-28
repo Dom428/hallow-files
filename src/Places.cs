@@ -75,6 +75,7 @@ namespace HallowFiles
             known("Pictures", Pictures, "image"); known("Music", Music, "music"); known("Videos", Videos, "film");
             var hc = HallowCaptures(); if (hc != null) l.Add(new Place { Name = "Hallow Captures", Path = hc, Icon = "image", Group = "folders" });
             var od = OneDrive(); if (od != null) l.Add(new Place { Name = "OneDrive", Path = od, Icon = "cloud", Group = "folders" });
+            l.Add(new Place { Name = "Recycle Bin", Path = RecycleBin.Key, Icon = "trash-can", Group = "folders" });
             try
             {
                 foreach (var d in DriveInfo.GetDrives())
@@ -142,6 +143,7 @@ namespace HallowFiles
         public static string Pretty(string path)
         {
             if (string.IsNullOrEmpty(path)) return "Home";
+            if (RecycleBin.Is(path)) return "Recycle Bin";
             var t = path.TrimEnd('\\'); if (t.Length <= 2) return path.Length >= 2 ? path.Substring(0, 2) : path;
             var n = Path.GetFileName(t); return string.IsNullOrEmpty(n) ? path : n;
         }

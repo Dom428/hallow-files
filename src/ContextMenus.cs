@@ -56,7 +56,23 @@ namespace HallowFiles
         }
 
         // shows the menu at the mouse; onVerb gets first say on a shell verb ("rename", "delete"...) - true = handled
-        public static void Show(Window owner, string folder, IList<string> items, List<MenuAction> extra, Func<string, bool> onVerb)
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr h, uint item, StringBuilder s, int max, uint flags);
+        [DllImport("user32.dll")] static extern int GetMenuItemID(IntPtr h, int pos);
+        // the shell's own top-level entries whose text matches (the cloud provider's "Always keep on this device" / "Free up space")
+        public static List<KeyValuePair<uint, string>> FindEntries(IntPtr h, Func<string, bool> match)
+        {
+            var r = new List<KeyValuePair<uint, string>>(); int n = Native.GetMenuItemCount(h);
+            for (int i = 0; i < n; i++)
+            {
+                int id = GetMenuItemID(h, i); if (id <= 0) continue;
+                var sb = new StringBuilder(256); if (GetMenuString(h, (uint)i, sb, sb.Capacity, Native.MF_BYPOSITION) <= 0) continue;
+                if (match(sb.ToString())) r.Add(new KeyValuePair<uint, string>((uint)id, sb.ToString()));
+            }
+            return r;
+        }
+        public static void Show(Window owner, string folder, IList<string> items, List<MenuAction> extra, Func<string, bool> onVerb) { Show(owner, folder, items, extra, onVerb, null); }
+        // promote: shell entries (by their text) that also go at the very top, ahead of Hallow's own items
+        public static void Show(Window owner, string folder, IList<string> items, List<MenuAction> extra, Func<string, bool> onVerb, Func<string, bool> promote)
         {
             var hwnd = new WindowInteropHelper(owner).Handle;
             Shell.Pidls p = null; IShellFolder bg = null; IContextMenu cm = null; var h = Native.CreatePopupMenu();
@@ -69,11 +85,18 @@ namespace HallowFiles
                     cm2 = cm as IContextMenu2; cm3 = cm as IContextMenu3;
                     cm.QueryContextMenu(h, 0, First, Last, CMF_EXPLORE | CMF_CANRENAME | (Native.ShiftDown ? CMF_EXTENDEDVERBS : 0));
                 }
-                // Hallow's items on top
+                // Hallow's items on top (after any promoted shell entries)
                 uint pos = 0;
+                if (cm != null && promote != null)
+                {
+                    var found = FindEntries(h, promote);
+                    foreach (var kv in found) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING, new UIntPtr(kv.Key), kv.Value);
+                    if (found.Count > 0 && extra.Count > 0) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
+                }
                 for (int i = 0; i < extra.Count; i++)
                 {
                     if (extra[i].Separator) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
+                    else if (extra[i].Run == null) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING | 0x1 /* MF_GRAYED */, new UIntPtr(HallowBase + (uint)i), extra[i].Label);
                     else Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING, new UIntPtr(HallowBase + (uint)i), extra[i].Label);
                 }
                 if (cm != null && extra.Count > 0 && Native.GetMenuItemCount(h) > pos) Native.InsertMenu(h, pos, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);

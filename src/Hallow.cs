@@ -177,6 +177,7 @@ namespace HallowFiles
         public void Flash(string icon, string msg, double seconds)
         {
             if (Log != null) { Log(msg); return; }
+            if (Paths.TestMode) return;   // developer tests never put a window on screen
             SetMessage(icon, msg);
             if (!IsVisible) Show(); UpdateLayout();
             var wa = SystemParameters.WorkArea; Left = wa.Right - ActualWidth - 18; Top = wa.Bottom - ActualHeight - 18;
@@ -185,6 +186,7 @@ namespace HallowFiles
         public void SetMessage(string icon, string msg)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            var old = text.Parent as Panel; if (old != null) old.Children.Remove(text);   // a second notice reuses the text block
             var ic = Icons.Make(icon ?? "check", 15, Accent.Brush); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top;
             sp.Children.Add(ic); sp.Children.Add(text); text.Text = msg; text.Foreground = Pal.B("#ECE8F4");
             Content = new Border { Background = Pal.Tint(240, "#1C1724"), BorderBrush = Accent.Brush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 16, 10), Child = sp };
