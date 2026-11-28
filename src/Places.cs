@@ -13,7 +13,7 @@ namespace HallowFiles
 {
     public class Place
     {
-        public string Name, Path, Icon, Group;   // Group: home | folders | drives | network
+        public string Name, Path, Icon, Group;   // Group: home | folders | drives | devices (phones, 1.3) | network
         public long Free = -1, Total = -1; public string DriveType;
         public double UsedFraction { get { return Total > 0 && Free >= 0 ? 1.0 - (double)Free / Total : 0; } }
         public string SpaceText { get { return Total > 0 && Free >= 0 ? Fmt.Size(Free) + " free of " + Fmt.Size(Total) : ""; } }
@@ -86,6 +86,8 @@ namespace HallowFiles
                 }
             }
             catch { }
+            // 1.3: phones and cameras (the device list is looked at on a background thread; this is what it found last)
+            foreach (var d in MtpBrowse.Known) l.Add(new Place { Name = d.Name, Path = MtpPath.Prefix + d.Name, Icon = Pane.DeviceIcon(d.Kind), Group = "devices" });
             // Network Shortcuts (what "Add a network location" makes) - folders with a target.lnk; listed, never browsed
             try
             {

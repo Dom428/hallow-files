@@ -10,6 +10,52 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.3
+
+- **Phones and cameras (MTP / PTP)**, read only: connected devices show under **PHONES AND CAMERAS** in the sidebar (and the Home
+  arrow's menu) through the **Windows Portable Devices API** (`IPortableDeviceManager` / `IPortableDevice` /
+  `IPortableDeviceContent` / `Properties` / `Resources`, hand-declared COM interfaces). Browse a device's storages and folders like any
+  folder (paths look like `mtp:\Pixel 8\Internal shared storage\DCIM\Camera`; breadcrumbs, tabs, sort, filter, details / icons).
+  Rows appear as the device answers. **Thumbnails** are the device's own (`WPD_RESOURCE_THUMBNAIL`) when it has one, else the file
+  type's icon. **Copy to PC** (banner button, right-click, the palette, **F5 to the other pane**, Ctrl+C for small selections, drag
+  out): the device is read into Hallow's staging folder - with progress (bytes of total) and a stop button in the progress panel -
+  then copied into the PC folder with the same `IFileOperation` copy as everything else. **Name clashes are asked by Hallow first**:
+  Replace / Skip / Keep both ("IMG_0001 (2).jpg"), optionally for every clash. Opening, previewing and quick look use a temp copy.
+  Devices are opened with **GENERIC_READ only**, and the device layer has no write or delete call at all - **copying to a phone and
+  deleting on a phone are not in 1.3** (see Honest limits). The list refreshes when Windows reports a device change
+  (`WM_DEVICECHANGE`). Removable drives that Windows also lists as portable devices are left out (they're drives already).
+- **Command palette (Ctrl+K**, or the bolt button): every toolbar / menu action, view and sort, the on/off settings, light / dark,
+  tags (show / tag the selection), workspaces (open / update / delete), and every place - Home, known folders, drives, phones, pins,
+  recent folders - in one list. **Fuzzy matching** ("nf" -> New folder, "prev pane" -> Preview pane, "docs" -> Documents): letters in
+  order, weighted for word starts, runs and prefixes. Each row shows its shortcut; Enter runs it, Up / Down / PageUp / PageDown
+  choose, Esc closes; Ctrl+Enter on a place opens it in a new tab.
+- **.7z / .rar / .tar / .gz (.tgz, .bz2, .xz) as folders**, read only, **when 7-Zip is installed**: Hallow finds `7z.exe` from 7-Zip's
+  own registry values / App Paths entry (only read) or its usual install folder - nothing is downloaded or bundled. Listing is
+  `7z l -slt` (UTF-8, cached for the last few archives); opening a file extracts just that one to the temp folder; Extract all / here
+  / selection / F5 go through a private work folder in staging (an exact list file, no wildcards) and then the same `IFileOperation`
+  copy as zips. A `.tar` inside a `.gz` opens as a folder in turn. Without 7-Zip these files open with their own app, the preview
+  pane says how to browse them, and opening one shows a short note.
+- **Find duplicates** (toolbar, palette): in the current folder tree or a whole drive (a drive scan leaves out Windows, Program Files,
+  ProgramData, `$Recycle.Bin` and System Volume Information). Files are grouped by size, then a **quick SHA-256 of the first and last
+  64 KB**, and only the files still alike get a **full SHA-256**; online-only cloud files are skipped (reading would download them)
+  and hard links to the same file count once. Runs at Windows' **background I/O priority**, can be stopped, and **pauses while a game
+  is running** (full-screen / Direct3D, or a program from a Steam / Xbox / Epic / Riot / `<drive>:\Games` folder). Results are grouped
+  (biggest waste first) with **Keep newest / Keep oldest / Keep the ones in this folder** helpers and per-file checkboxes;
+  **deleting only goes to the Recycle Bin** (`IFileOperation`), after a confirmation that says how many files and how much space -
+  and one copy of every group always stays, even if you tick them all.
+- **Video and audio** in the preview pane and quick look (WPF `MediaElement` / Media Foundation): it opens **paused on the first frame,
+  muted**, and never starts by itself - play / pause, a position bar, the time, and a mute toggle (unmuting lasts until Hallow Files
+  closes). Files on a phone or inside an archive play from a temp copy (up to 128 MB). The media details stay underneath.
+- **Workspaces**: save the open tabs of both panes (and whether the dual pane is on) under a name - the **+** next to **WORKSPACES**
+  in the sidebar, or the palette. One click (or Ctrl+K) puts them back in the window; the tabs they replace can be reopened with
+  Ctrl+Shift+T. Right-click a workspace to update it with the open tabs or delete it. Kept in `settings.json`.
+- **Git column**: in folders inside a Git working tree (Hallow looks upward for `.git`, local drives only) a **Git** column shows
+  `M` / `A` / `D` / `R` / `??` / `U` badges - a folder's badge sums up what changed inside it. It runs
+  `git --no-optional-locks status --porcelain=v1 -z --untracked-files=normal -- <folder>` with **git.exe from PATH**, read only (it
+  doesn't even refresh git's index file), below normal priority, off the UI thread, with a 5-second limit; it runs again (debounced)
+  when the folder's watcher sees changes. **Without git on PATH the column never appears**; outside a repository it isn't offered.
+- Smaller: the progress panel shows "x of y" with a bar for jobs whose size is known; the Home crumb's menu lists phones too.
+
 ## What's new in 1.2
 
 - **Colour tags** on files and folders: right-click > **Tags** > Red, Orange, Yellow, Green, Blue, Purple, Grey (several per
@@ -230,6 +276,7 @@ How:
 | Ctrl+Shift+6 / Ctrl+Shift+2 | details / icons view |
 | Ctrl+Z | undo the last rename / move / copy / new folder |
 | Esc | clear the filter, leave a search, clear the selection |
+| Ctrl+K | command palette (1.3): every action, setting, tag, workspace and place |
 
 ### "Open folders with Hallow Files" (optional, off)
 Windows has no "default file manager" setting. Settings > **Open folders with Hallow Files** explains what can be done and
@@ -252,10 +299,35 @@ tests this is only ever exercised against a fake registry.
 
 ## Honest limits (vs Explorer)
 
-- **No general shell namespace browsing.** Hallow Files shows real folders on disks and network shares, zips (read only) and the
-  Recycle Bin. Not shown (they open in Explorer): **phones / cameras over MTP**, Control Panel, Libraries, "This PC", Network
-  browsing, FTP / WebDAV namespaces, cloud providers' virtual folders that aren't backed by a disk path, and archive formats
-  other than `.zip` (7z, rar, tar - those open with their own app).
+- **No general shell namespace browsing.** Hallow Files shows real folders on disks and network shares, zips (and, with 7-Zip
+  installed, 7z / rar / tar / gz - read only), phones and cameras over MTP (read only) and the Recycle Bin. Not shown (they open in
+  Explorer): Control Panel, Libraries, "This PC", Network browsing, FTP / WebDAV namespaces, cloud providers' virtual folders that
+  aren't backed by a disk path. Without 7-Zip, 7z / rar / tar open with their own app.
+- **Phones and cameras (1.3) are read only**: you can browse and copy files **off** a device, but not copy **to** it, rename, make
+  folders or delete on it - writing through WPD couldn't be tested against a real phone for this release, so it isn't shipped
+  (use Explorer for that). The WPD code was checked against a fake device layer in the tests; on this PC no portable device was
+  connected for a real check, so the real-device listing / copy is the least-proven part of 1.3. Listing asks the device for each
+  item's properties one by one (no bulk WPD calls), so a folder with thousands of photos fills in over several seconds (rows appear
+  as they come). Two items with the same name in one device folder show once. A locked phone or one set to "charging only" shows
+  an empty or "isn't connected" folder - unlock it and choose "File transfer". There's no live update while a device folder is open
+  (F5 refreshes), search (Enter) doesn't look through devices, and files are previewed / opened from a temp copy (preview: up to
+  32 MB, media 128 MB).
+- **7z / rar / tar / gz (1.3)** need 7-Zip installed and are read only like zips; a `.tar.gz` / `.tgz` shows the `.tar` inside first
+  (open it to browse it). Encrypted archives (and archives with encrypted names) show 7-Zip's error - there's no password prompt.
+  Extract progress is the size unpacked so far. 7-Zip wasn't installed on the development PC, so only the listing parser was tested
+  there (a real 7z.exe run is part of the tests and runs wherever 7-Zip is installed).
+- **Find duplicates (1.3)** compares contents only (names don't matter); it lists up to 400 groups in the window (the helpers mark
+  all of them), skips online-only cloud files and protected OS files, and a whole-drive scan leaves out Windows / Program Files /
+  ProgramData. Files changed between the scan and deleting aren't re-checked - scan again if you've been editing. Deleting is
+  Recycle Bin only (files the Recycle Bin can't take - on some network shares - are refused by Windows' own dialog).
+- **Media preview (1.3)** plays what Windows' Media Foundation can play (MP4 / H.264 / HEVC with the extension, MP3, AAC, WAV, WMA,
+  FLAC on Windows 10+...); MKV / WebM / Opus may not play without codecs - then it says "can't play" and the media details still
+  show.
+- **Git column (1.3)** needs `git.exe` on PATH; the watcher only sees the open folder itself, so changes deeper down (or a commit made
+  elsewhere) show after F5 or the next change in that folder. Deleted files have no row to badge. Network shares aren't searched
+  for `.git`.
+- **Workspaces (1.3)** keep folders, view and sort per tab - not searches, scroll position or selection; a workspace replaces the
+  window's tabs (it doesn't open a new window).
 - **Zips are read only**: no adding, renaming or deleting inside a zip (extract, change, compress again). Encrypted zips and
   zips Windows' `System.IO.Compression` can't read show an error; a file opened from a zip is a temp copy (saving it doesn't
   change the zip). Search (Enter in the filter box) doesn't look inside zips; the filter does. Drag-and-drop out of a zip hands
@@ -306,7 +378,11 @@ tests this is only ever exercised against a fake registry.
   running / done, undo steps, whether Hallow Find's index exists, whether it opens folders) - never a file name, folder or
   path. Folders can come **in** over the pipe (`open <folder>`, used when a second `HallowFiles.exe` hands its folder over).
 - Crash reports (`%APPDATA%\HallowFiles\crashes`, newest 20) have paths removed from error messages.
-- Recent folders, recent files, pins and each folder's remembered view live in `settings.json` on this PC only.
+- Recent folders, recent files, pins and each folder's remembered view live in `settings.json` on this PC only. So do
+  workspaces (1.3: the folders of their tabs). Phone folders aren't added to recent folders.
+- Phones (1.3): files copied off a device go through `%TEMP%\HallowFiles\stage` (removed as soon as the copy is done) and are
+  opened / previewed from `%TEMP%\HallowFiles\open`; nothing is written to the device. `status.json` gets no device count or name.
+- Git (1.3) and 7-Zip (1.3) are only run locally, read only for git (`status`), with Hallow's own arguments - never a shell.
 - Files opened from inside a zip are temp copies in `%TEMP%\HallowFiles\open` (removed after two days); extraction and
   compression staging (`%TEMP%\HallowFiles\stage`) is removed file by file as soon as the copy is done.
 
@@ -315,7 +391,14 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 221 checks (1.2: `tests\FilesTests12.cs` - tags by file ID
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 315 checks (1.3: `tests\FilesTests13.cs` - phones through a **fake** device
+  layer: browse, storages, unsafe names, thumbnails, temp copies, Copy to PC through the real `IFileOperation`, a folder with
+  everything inside, Replace / Skip / Keep both, stopping, F5 from a phone, and that the device layer has no write call; the palette's
+  fuzzy ranking, shortcuts and running commands; the 7-Zip `-slt` parser (plus a real `7z.exe` run on an archive made in the test
+  folder, only when 7-Zip is installed); duplicates - near misses, hard links, quick vs full hash, keep rules, stop, pause, and deleting
+  through a **fake** Recycle Bin after the confirmation; the media preview muted and never playing; workspaces saved to settings.json
+  and restored; the git porcelain parser and a real repository made inside the test folder, checking that `git status` didn't even
+  touch its index; 1.2: `tests\FilesTests12.cs` - tags by file ID
   with renames / moves in and outside Hallow, the `tag:` filter and search, compare + copy newer through the real `IFileOperation`,
   resize / convert through staging, the Hallow Notes entry with a made-up exe, the new right-click entries) - see the top of `tests\FilesTests.cs` and
   `tests\FilesTests11.cs` (1.1: zip browse / extract / compress / zip slip in the test folder, cloud attribute mapping,
@@ -325,12 +408,16 @@ tests this is only ever exercised against a fake registry.
   too); `HALLOW_FILES_TESTDIR` makes the app refuse any file operation outside that folder, never use the Recycle Bin (the
   Recycle Bin view always gets a fake bin) and never show a Windows dialog (`FOF_NO_UI`) or a notice; the registry is a fake;
   shell menu verbs are never invoked; the clipboard is never touched; cleanup deletes file by file.
-  `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only).
+  `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only). `FilesTests.exe --probe-mtp` looks
+  once at the real connected portable devices, read only (opened with GENERIC_READ), and prints counts and kinds only - never a
+  device or file name.
 - `HallowFiles.exe --snap <folder>`: every view in dark and light at 1280 and 900 px from made-up folders (1.2 adds tags in details
   and icons view with the sidebar's TAGS, the compare window and the resize dialog; generated pictures
   as thumbnails) - details, icons, dual pane, preview (text, image), progress panel, Home, bulk rename, Settings (general,
   "Open folders with Hallow Files"); 1.1 adds a zip browsed as a folder, the cloud Status column, the Dimensions / Duration
-  columns, quick look (picture, text) and the Recycle Bin view.
+  columns, quick look (picture, text) and the Recycle Bin view; 1.3 adds a phone's camera folder (icons with thumbnails, and details
+  with the preview), the command palette, a .7z browsed through 7-Zip, the Git column, a video in the preview pane, the WORKSPACES /
+  PHONES AND CAMERAS sidebar sections and the duplicates window.
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws

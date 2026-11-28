@@ -75,6 +75,18 @@ namespace HallowFiles
         [DataMember] public List<PaneState> Panes = new List<PaneState>();
         [OnDeserializing] void D(StreamingContext c) { Left = Top = double.NaN; Width = 1280; Height = 800; Panes = new List<PaneState>(); }
     }
+    // 1.3: a named set of tabs (both panes) - settings.json
+    [DataContract]
+    public class Workspace
+    {
+        [DataMember] public string Name;
+        [DataMember] public bool Dual;
+        [DataMember] public int ActivePane;
+        [DataMember] public List<PaneState> Panes = new List<PaneState>();
+        [DataMember] public string Saved;   // when (ISO, local)
+        [OnDeserializing] void D(StreamingContext c) { Panes = new List<PaneState>(); }
+        public int TabCount { get { return Panes.Take(Dual ? 2 : 1).Sum(p => p.Tabs.Count); } }
+    }
     [DataContract]
     public class SessionData
     {
@@ -110,6 +122,9 @@ namespace HallowFiles
         [DataMember] public bool CompareContents;            // compare folders: also the contents (SHA-256) of files that look the same
         [DataMember] public ResizeOptions Resize;            // the last resize / convert choices
         [DataMember] public List<string> RecentFiles;        // files opened from Hallow Files, newest first, at most 20 (Home)
+        // ---- 1.3
+        [DataMember] public List<Workspace> Workspaces;      // saved sets of tabs (both panes), by name
+        [DataMember] public long DupesMinSize = 1;           // find duplicates: files smaller than this are left out (bytes)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -122,11 +137,14 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
             if (Recent == null) Recent = new List<string>();
+            if (Workspaces == null) Workspaces = new List<Workspace>();
+            Workspaces = Workspaces.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Name) && x.Panes != null && x.Panes.Count > 0).GroupBy(x => x.Name.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).Take(50).ToList();
+            if (DupesMinSize < 0) DupesMinSize = 1;
             if (RecentFiles == null) RecentFiles = new List<string>();
             RecentFiles = RecentFiles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             if (FolderViews == null) FolderViews = new Dictionary<string, FolderView>(StringComparer.OrdinalIgnoreCase);
@@ -198,11 +216,11 @@ namespace HallowFiles
     // the list's columns besides Name (in display order)
     public static class Cols
     {
-        public static readonly string[] All = { "status", "date", "created", "type", "size", "dims", "duration" };
+        public static readonly string[] All = { "git", "status", "date", "created", "type", "size", "dims", "duration" };   // 1.3: git (only in a Git working tree)
         public static readonly string[] Default = { "date", "type", "size" };
         public static string Label(string k)
         {
-            switch (k) { case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
+            switch (k) { case "git": return "Git"; case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
         }
         public static List<string> Clean(IEnumerable<string> keys) { var set = new HashSet<string>(keys ?? new string[0]); return All.Where(set.Contains).ToList(); }
     }

@@ -94,8 +94,8 @@ namespace HallowFiles
             if (Snap.On) return;
             if (e.IsDir) { body.Content = Note(e.Virtual ? "A folder." : "A folder - Enter opens it."); if (!e.Virtual) Async(g, () => { int n = 0; DirLister.List(e.FullPath, CancellationToken.None, l => n += l.Count, 4096, 1000); return n; }, r => body.Content = Big(IconFor(e), Fmt.Count(r is int ? (int)r : 0, "item") + " inside")); return; }
             if (e.IsCloudOnly) { body.Content = Note("This file is online only. Previewing it would download it - Enter opens (and downloads) it."); return; }
-            if (e.Virtual && e.ZipEntry == null) { Async(g, () => Shell.Image(e.Tag as string, 512, Shell.SIIGBF_BIGGERSIZEOK), r => body.Content = Big(r as ImageSource ?? e.Icon, "In the Recycle Bin - from " + e.RelFolder)); return; }
-            if (e.Virtual && e.Size > 64L * 1024 * 1024) { body.Content = Note("Too big to preview from inside the zip - Enter opens it."); return; }
+            if (e.Virtual && e.ZipEntry == null && e.DevObject == null) { Async(g, () => Shell.Image(e.Tag as string, 512, Shell.SIIGBF_BIGGERSIZEOK), r => body.Content = Big(r as ImageSource ?? e.Icon, "In the Recycle Bin - from " + e.RelFolder)); return; }
+            if (e.Virtual && e.Size > (MediaPreview.IsMedia(e.Ext) ? 128L : 64L) * 1024 * 1024) { body.Content = Note(e.DevObject != null ? "Too big to preview from the device - Enter opens it." : "Too big to preview from inside the archive - Enter opens it."); return; }
             Async(g, () => e.Virtual ? ZipBrowse.ToTemp(e) : e.FullPath, r => { var path = r as string; if (path == null) { body.Content = Note("Couldn't read it."); return; } Load(e, path, g); });
         }
         // --snap: made-up content
@@ -115,6 +115,7 @@ namespace HallowFiles
                     catch { return Shell.Image(path, 1024, Shell.SIIGBF_BIGGERSIZEOK); }
                 }, r => body.Content = r == null ? (UIElement)Note("Windows can't decode this picture here.") : new Image { Source = (ImageSource)r, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
             else if (PreviewPane.TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) Text(path, g, true);
+            else if (MediaPreview.IsMedia(ext)) body.Content = new MediaPreview(c, path, MediaPreview.VideoExt.Contains(ext), null);   // 1.3: paused, muted, plays only when asked
             else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty)
             {
                 host = new PreviewHandlerHost();
@@ -166,7 +167,7 @@ namespace HallowFiles
             }) { IsBackground = true, Name = "quick look" };
             t.SetApartmentState(ApartmentState.STA); t.Start();
         }
-        void DropHost() { if (host != null) { try { host.Dispose(); } catch { } host = null; } }
+        void DropHost() { if (host != null) { try { host.Dispose(); } catch { } host = null; } var m = body.Content as MediaPreview; if (m != null) m.Stop(); }
 
         // keys while it's open: true = handled
         public bool Key(Key k)

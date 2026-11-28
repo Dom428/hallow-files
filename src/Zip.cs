@@ -18,24 +18,32 @@ namespace HallowFiles
     {
         public static Func<string, bool> FakeFile;   // --snap: made-up zips
         // "C:\a\b.zip\docs\x" -> zip "C:\a\b.zip", inner "docs/x" ("" = the zip's root). False when no part of the path is a .zip file.
+        // 1.3: also .7z / .rar / .tar / .gz ... when 7-Zip is installed (SevenZip.cs) - the same read-only folder view
         public static bool Split(string path, out string zip, out string inner)
         {
             zip = null; inner = null;
-            if (string.IsNullOrEmpty(path) || path.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) < 0) return false;
-            int from = 0;
-            while (true)
+            if (string.IsNullOrEmpty(path) || MtpPath.Is(path)) return false;
+            bool arc = SevenZip.Exts.Any(x => path.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0) && (FakeFile != null || SevenZip.Available);
+            if (!arc && path.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            int end = 0;
+            while (end < path.Length)
             {
-                int i = path.IndexOf(".zip", from, StringComparison.OrdinalIgnoreCase); if (i < 0) return false;
-                int end = i + 4;
-                if (end == path.Length || path[end] == '\\')
-                {
-                    var cand = path.Substring(0, end);
-                    bool file = false; try { file = FakeFile != null ? FakeFile(cand) : File.Exists(cand); } catch { }
-                    if (file) { zip = cand; inner = path.Substring(end).Replace('\\', '/').Trim('/'); return true; }
-                }
-                from = end;
+                int next = path.IndexOf('\\', end + 1); if (next < 0) next = path.Length;
+                var cand = path.Substring(0, next); end = next;
+                if (!IsArchiveName(cand)) continue;
+                bool file = false; try { file = FakeFile != null ? FakeFile(cand) : File.Exists(cand); } catch { }
+                if (file) { zip = cand; inner = path.Substring(next).Replace('\\', '/').Trim('/'); return true; }
             }
+            return false;
         }
+        // a name Hallow opens as a folder: .zip always, the 7-Zip kinds when 7-Zip is there
+        public static bool IsArchiveName(string name)
+        {
+            if (name == null) return false;
+            if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return true;
+            return SevenZip.IsArchiveName(name) && (FakeFile != null || SevenZip.Available);
+        }
+        public static bool IsZipKind(string archive) { return archive != null && archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase); }
         public static bool IsZip(string path) { string z, i; return Split(path, out z, out i); }
         public static bool IsZipFile(string path) { return path != null && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && SafeExists(path); }
         static bool SafeExists(string p) { try { return File.Exists(p); } catch { return false; } }
@@ -111,18 +119,17 @@ namespace HallowFiles
         public static List<FileEntry> List(string path)
         {
             string zip, inner;
-            if (!ZipPath.Split(path, out zip, out inner)) throw new IOException("This zip file isn't there any more.");
+            if (!ZipPath.Split(path, out zip, out inner)) throw new IOException("This archive isn't there any more.");
             var prefix = inner.Length > 0 ? inner + "/" : "";
             var list = new List<FileEntry>(); var dirs = new Dictionary<string, FileEntry>(StringComparer.OrdinalIgnoreCase);
             var folder = path.TrimEnd('\\');
-            using (var z = ZipFile.OpenRead(zip))
             {
-                foreach (var e in z.Entries)
+                foreach (var e in Entries(zip))
                 {
-                    var name = e.FullName.Replace('\\', '/');
+                    var name = e.Path;
                     if (!ZipPath.SafeName(name) || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                     var rest = name.Substring(prefix.Length); if (rest.Length == 0) continue;
-                    long ft = 0; try { ft = e.LastWriteTime.UtcDateTime.ToFileTimeUtc(); } catch { }
+                    long ft = e.Modified;
                     int slash = rest.IndexOf('/');
                     if (slash >= 0)
                     {
@@ -135,17 +142,32 @@ namespace HallowFiles
                         if (slash == rest.Length - 1) { d.Modified = ft; d.Created = ft; }   // the folder's own entry carries its date
                         continue;
                     }
-                    list.Add(new FileEntry(folder, rest, FileAttr, e.Length, ft) { Virtual = true, ZipEntry = name, Created = ft });
+                    list.Add(new FileEntry(folder, rest, FileAttr, e.Size, ft) { Virtual = true, ZipEntry = name, Created = ft });
                 }
             }
             return list;
         }
-        public static int CountEntries(string zip) { using (var z = ZipFile.OpenRead(zip)) return z.Entries.Count; }
+        // every entry of the archive: a zip's central directory, or 7-Zip's listing (1.3)
+        public static List<ArcEntry> Entries(string archive)
+        {
+            if (!ZipPath.IsZipKind(archive)) return SevenZip.List(archive);
+            var l = new List<ArcEntry>();
+            using (var z = ZipFile.OpenRead(archive))
+                foreach (var e in z.Entries)
+                {
+                    long ft = 0; try { ft = e.LastWriteTime.UtcDateTime.ToFileTimeUtc(); } catch { }
+                    var n = e.FullName.Replace('\\', '/');
+                    l.Add(new ArcEntry { Path = n, IsDir = n.EndsWith("/"), Size = e.Length, Modified = ft });
+                }
+            return l;
+        }
+        public static int CountEntries(string zip) { return Entries(zip).Count; }
 
         // extracts the given entries (files "a/b.txt", folders "a/") into dest, each as a top-level item named after its last part;
         // returns the top-level paths made. Every file written is new, inside dest (Hallow's staging / temp folder).
         public static List<string> Extract(string zip, IList<string> entries, string dest, CancellationToken stop, Action<long> bytes)
         {
+            if (!ZipPath.IsZipKind(zip)) return SevenZip.Extract(zip, entries, dest, stop, bytes);
             var tops = new List<string>(); long done = 0;
             using (var z = ZipFile.OpenRead(zip))
             {
@@ -182,6 +204,7 @@ namespace HallowFiles
         // every entry of the zip (for "Extract all"): the zip's top-level names
         public static List<string> TopEntries(string zip)
         {
+            if (!ZipPath.IsZipKind(zip)) return SevenZip.TopEntries(zip);
             var tops = new List<string>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var z = ZipFile.OpenRead(zip))
                 foreach (var e in z.Entries)
@@ -195,6 +218,7 @@ namespace HallowFiles
         // one file to Hallow's temp "open" folder (to open it with its app, preview it, or drag it out)
         public static string ToTemp(FileEntry e)
         {
+            if (e != null && e.DevObject != null) return MtpBrowse.ToTemp(e);   // 1.3: a file on a phone
             string zip, inner; if (e == null || e.ZipEntry == null || !ZipPath.Split(e.Folder, out zip, out inner)) return null;
             var dir = TempArea.New("open");
             var made = Extract(zip, new[] { e.ZipEntry }, dir, CancellationToken.None, null);

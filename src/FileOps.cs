@@ -25,6 +25,7 @@ namespace HallowFiles
         public List<string> NewNames;             // rename (one per source) / new folder (one name)
         public IntPtr Owner;                      // the window Windows' dialogs belong to
         public bool NoUi;                         // tests: FOF_NO_UI (no dialogs at all)
+        public bool Replace;                      // 1.3: the user already chose "Replace" for clashes (Hallow asked) - Windows doesn't ask again
         public string Title;                      // "Copying 3 items to Downloads"
         public bool Undoable = true;              // false for an undo itself
         public override string ToString() { return Kind + " " + Sources.Count + (DestFolder != null ? " -> dest" : ""); }
@@ -61,7 +62,7 @@ namespace HallowFiles
             uint undo = FOF_ALLOWUNDO | FOFX_ADDUNDORECORD | FOFX_SHOWELEVATIONPROMPT;
             switch (r.Kind)
             {
-                case OpKind.Copy: return undo | FOF_NOCONFIRMMKDIR | (SameFolder(r) ? FOF_RENAMEONCOLLISION : 0);
+                case OpKind.Copy: return undo | FOF_NOCONFIRMMKDIR | (SameFolder(r) ? FOF_RENAMEONCOLLISION : 0) | (r.Replace ? FOF_NOCONFIRMATION : 0);
                 case OpKind.Move: return undo | FOF_NOCONFIRMMKDIR;
                 case OpKind.Recycle: return undo | FOFX_RECYCLEONDELETE;
                 case OpKind.DeletePermanently: return FOFX_SHOWELEVATIONPROMPT;   // no ALLOWUNDO: Windows asks "permanently delete?"

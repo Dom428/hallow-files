@@ -17,7 +17,10 @@ namespace HallowFiles
         {
             Directory.CreateDirectory(dir);
             Places.FakeSource = FakePlaces;
-            ZipPath.FakeFile = p => string.Equals(p, Zip, StringComparison.OrdinalIgnoreCase);
+            ZipPath.FakeFile = p => string.Equals(p, Zip, StringComparison.OrdinalIgnoreCase) || string.Equals(p, Seven, StringComparison.OrdinalIgnoreCase);
+            // 1.3: a made-up phone (nothing real is opened)
+            var fp = new FakePortableSource(); var pd = fp.AddDevice("fake", "Pixel 8", "phone"); fp.AddStorage(pd, "Internal shared storage");
+            MtpBrowse.Source = fp; MtpBrowse.RefreshDevices();
             CloudStatus.FakeRoots = new List<string> { @"C:\Users\you\OneDrive\" };
             foreach (var light in new[] { false, true })
             {
@@ -100,6 +103,38 @@ namespace HallowFiles
                     w = Window(c, RecycleBin.Key, false, false, "details");
                     Fill(w.Panes[0], Recycled()); Select(w.Panes[0], "old draft.docx");
                     Snap.Save(w, Path.Combine(dir, "recycle-bin-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+
+                    // ---- 1.3
+                    var c3 = Seeded(); SeedWorkspaces(c3);
+                    // a phone's camera folder (icons view with the device's thumbnails), PHONES AND CAMERAS + WORKSPACES in the sidebar
+                    w = Window(c3, PhoneCam, false, false, "icons");
+                    Fill(w.Panes[0], PhonePhotos()); Select(w.Panes[0], "PXL_20261122_101500.jpg");
+                    Snap.Save(w, Path.Combine(dir, "phone-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // the same folder in details with the preview pane
+                    w = Window(c3, PhoneCam, false, true, "details");
+                    var ph1 = PhonePhotos(); Fill(w.Panes[0], ph1); var pick = Select(w.Panes[0], "PXL_20261122_101500.jpg");
+                    w.Preview.ShowFake(pick, Picture(4, 640, 480), null);
+                    Snap.Save(w, Path.Combine(dir, "phone-details-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // the command palette (Ctrl+K)
+                    w = Window(c3, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); Select(w.Panes[0], "README.md");
+                    w.OpenPalette("new");
+                    Snap.Save(w, Path.Combine(dir, "palette-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // a .7z browsed as a folder (through 7-Zip)
+                    w = Window(c3, Seven, false, false, "details");
+                    Fill(w.Panes[0], SevenEntries()); Select(w.Panes[0], "beach.jpg");
+                    Snap.Save(w, Path.Combine(dir, "archive-7z-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // the Git column in a working tree
+                    GitStatus.FakeRoot = Docs; GitStatus.FakeStatus = (root, folder) => new Dictionary<string, string> { { "README.md", "M" }, { "src", "M" }, { "tests", "??" }, { "ROADMAP.md", "M" }, { "notes 10.txt", "??" }, { "build.ps1", "A" }, { "package", "M" } };
+                    w = Window(c3, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); w.Panes[0].Active.Model.GitRefreshNow(); w.Panes[0].SetColumns(new List<string> { "git", "date", "type", "size" }); Select(w.Panes[0], "README.md");
+                    Snap.Save(w, Path.Combine(dir, "git-column-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    GitStatus.FakeRoot = null; GitStatus.FakeStatus = null;
+                    // a video in the preview pane (paused, muted)
+                    w = Window(c3, Pics, false, true, "details");
+                    Fill(w.Panes[0], Photos()); var clip = Select(w.Panes[0], "clip.mp4");
+                    w.Preview.ShowFakeMedia(clip, Picture(9, 960, 540), "1:21 / 4:12");
+                    Snap.Save(w, Path.Combine(dir, "media-preview-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
                 }
                 {
                     var c = Seeded();
@@ -113,6 +148,10 @@ namespace HallowFiles
                     Snap.Save(cw, Path.Combine(dir, "compare-" + look + ".png"), 940, 640); cw.Close();
                     var rd = new ResizeDialog(new ResizeOptions { Format = "jpg", LongSide = 1920, Quality = 85, Folder = "Resized" }, 9, null);
                     Snap.Save(rd, Path.Combine(dir, "resize-" + look + ".png"), 460, 0); rd.Close();
+                    // 1.3: find duplicates (made-up result, the newest of each group kept)
+                    var dw = new DupesWindow(c, @"C:\Users\you\Pictures", null);
+                    var dr = FakeDupes(); Dupes.KeepNewest(dr.Groups); dw.Done(dr);
+                    Snap.Save(dw, Path.Combine(dir, "duplicates-" + look + ".png"), 960, 680); dw.Close();
                     var sw = c.OpenSettings(null, "default");
                     Snap.Save(sw, Path.Combine(dir, "settings-default-fm-" + look + ".png"), 860, 760); sw.Go("general");
                     Snap.Save(sw, Path.Combine(dir, "settings-general-" + look + ".png"), 860, 760); sw.Close();
@@ -121,6 +160,43 @@ namespace HallowFiles
             Console.WriteLine("Snapshots in " + dir);
         }
 
+        // ---- 1.3 made-up content
+        const string PhoneCam = @"mtp:\Pixel 8\Internal shared storage\DCIM\Camera", Seven = @"C:\Users\you\Downloads\photos-2025.7z";
+        static void SeedWorkspaces(Controller c)
+        {
+            Func<string, bool, string[], string[], Workspace> ws = (name, dual, a, b) => { var w = new Workspace { Name = name, Dual = dual }; w.Panes.Add(new PaneState { Tabs = a.Select(p => new TabState { Path = p }).ToList() }); if (b != null) w.Panes.Add(new PaneState { Tabs = b.Select(p => new TabState { Path = p }).ToList() }); return w; };
+            c.S.Workspaces = new List<Workspace> { ws("Hallow dev", true, new[] { Docs, Docs + @"\src", Docs + @"\tests" }, new[] { @"E:\Backup\hallow-files" }), ws("Photos sorting", false, new[] { Pics, @"C:\Users\you\Pictures" }, null), ws("Taxes 2026", false, new[] { @"C:\Users\you\Documents\Taxes" }, null) };
+        }
+        static List<FileEntry> PhonePhotos()
+        {
+            var f = PhoneCam; var l = new List<FileEntry>();
+            string[] names = { "PXL_20261122_101500.jpg", "PXL_20261122_101512.jpg", "PXL_20261122_101530.jpg", "PXL_20261123_183011.jpg", "PXL_20261123_183044.jpg", "PXL_20261124_091200.jpg", "PXL_20261124_091233.mp4", "PXL_20261125_120000.jpg", "PXL_20261125_120015.jpg", "PXL_20261126_201900.jpg", "PXL_20261126_201945.jpg", "PXL_20261127_074500.jpg", "PXL_20261127_074512.jpg", "PXL_20261127_190000.mp4" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                var e = F(f, names[i], names[i].EndsWith(".mp4") ? 182000000 + i * 1000 : 3100000 + i * 91071, 6 - i * 0.4); e.Virtual = true; e.DevObject = "o" + i;
+                e.Thumb = names[i].EndsWith(".mp4") ? (ImageSource)Picture(20 + i, 160, 90) : Picture(10 + i, 160, 120);
+                l.Add(e);
+            }
+            return l;
+        }
+        static List<FileEntry> SevenEntries()
+        {
+            var f = Seven; var l = new List<FileEntry> { D(f, "2025-06 Lisbon", 120, -1), D(f, "2025-08 Alps", 90, -1) };
+            foreach (var x in new[] { F(f, "beach.jpg", 4100000, 150), F(f, "sunset.jpg", 3800000, 150), F(f, "family.png", 7200000, 140), F(f, "notes.txt", 1200, 130), F(f, "video.mp4", 98000000, 125) }) l.Add(x);
+            foreach (var e in l) { e.Virtual = true; e.ZipEntry = e.Name + (e.IsDir ? "/" : ""); if (!e.IsDir) e.Attr |= Native.AttrReadOnly; }
+            return l;
+        }
+        static DupResult FakeDupes()
+        {
+            var t = new DateTime(2026, 11, 20, 10, 0, 0);
+            Func<long, string[], double[], DupGroup> g = (size, paths, days) => { var x = new DupGroup { Size = size, Hash = "x" }; for (int i = 0; i < paths.Length; i++) x.Files.Add(new DupFile { Path = paths[i], Size = size, Modified = t.AddDays(-days[i]) }); return x; };
+            return new DupResult { Scanned = 48211, Hashed = 1932, Groups = new List<DupGroup> {
+                g(1480000000, new[] { @"C:\Users\you\Pictures\Wedding\wedding-full.mp4", @"C:\Users\you\Downloads\wedding-full.mp4" }, new[] { 200.0, 3 }),
+                g(412000000, new[] { @"C:\Users\you\Pictures\Phone backup\PXL_20260611_090000.mp4", @"C:\Users\you\Pictures\Lisbon 2026\clip.mp4", @"C:\Users\you\Desktop\clip (1).mp4" }, new[] { 160.0, 150, 12 }),
+                g(8400000, new[] { @"C:\Users\you\Pictures\Lisbon 2026\Sunset over the bay.jpg", @"C:\Users\you\Pictures\Edited\Sunset over the bay.jpg" }, new[] { 4.0, 2 }),
+                g(3100000, new[] { @"C:\Users\you\Pictures\Phone backup\PXL_20261122_101500.jpg", @"C:\Users\you\Pictures\Lisbon 2026\IMG_2041.jpg" }, new[] { 6.0, 4 }),
+                g(812331, new[] { @"C:\Users\you\Documents\Lease.pdf", @"C:\Users\you\Downloads\Lease (1).pdf", @"C:\Users\you\Downloads\Lease (2).pdf" }, new[] { 90.0, 60, 30 }) } };
+        }
         static CmpResult FakeCompare()
         {
             var t = new DateTime(2026, 11, 27, 10, 0, 0, DateTimeKind.Utc);
@@ -213,6 +289,7 @@ namespace HallowFiles
                 new Place { Name = "Recycle Bin", Path = RecycleBin.Key, Icon = "trash-can", Group = "folders" },
                 new Place { Name = "C:", Path = @"C:\", Icon = "hard-drive", Group = "drives", Free = 412L << 30, Total = 931L << 30 },
                 new Place { Name = "D:", Path = @"D:\", Icon = "hard-drive", Group = "drives", Free = 96L << 30, Total = 1863L << 30 },
+                new Place { Name = "Pixel 8", Path = @"mtp:\Pixel 8", Icon = "mobile-screen", Group = "devices" },
                 new Place { Name = "media", Path = @"\\nas\media", Icon = "network-wired", Group = "network" } };
         }
 

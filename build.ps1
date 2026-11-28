@@ -4,7 +4,9 @@
 #                        tabs / session, dual-pane copy / move through IFileOperation, bulk rename + undo, folder sizes + cancel,
 #                        the Hallow Find index reader, the shell context menu, "default file manager" on a FAKE registry,
 #                        pipe / status contents; 1.2: tags by file ID, folder compare + copy newer, resize / convert, the
-#                        Hallow Notes entry). Every file the tests touch is inside a generated temp folder.
+#                        Hallow Notes entry; 1.3: phones through a fake device layer, the palette, the 7-Zip parser, duplicates with a
+#                        fake Recycle Bin, the media preview, workspaces, git status in a repo made in the test folder). Every file the
+#                        tests touch is inside a generated temp folder.
 param([switch]$Tests)
 $ErrorActionPreference = 'Stop'
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"

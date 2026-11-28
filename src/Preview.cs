@@ -53,9 +53,11 @@ namespace HallowFiles
             Child = g;
             Clear();
         }
+        public object Body { get { return body.Content; } }   // tests
+        void StopMedia() { var m = body.Content as MediaPreview; if (m != null) m.Stop(); }
         public void Clear()
         {
-            generation++; current = null; DropHost();
+            generation++; current = null; DropHost(); StopMedia();
             thumb.Source = null; name.Text = "Preview"; kind.Text = "Select a file to see it here."; facts.Children.Clear(); body.Content = null;
         }
         void Fact(string k, string v)
@@ -72,14 +74,14 @@ namespace HallowFiles
         {
             if (e == null) { Clear(); return; }
             if (current == e) return;
-            current = e; var gen = ++generation; DropHost();
+            current = e; var gen = ++generation; DropHost(); StopMedia();
             name.Text = e.Name; kind.Text = e.TypeText + (e.IsCloudOnly ? "  -  online only" : "");
             thumb.Source = e.Icon;
             facts.Children.Clear(); body.Content = null;
             if (!e.IsDir) Fact("Size", Fmt.Size(e.Size) + (e.Size >= 1024 ? " (" + e.Size.ToString("N0") + " bytes)" : ""));
             Fact("Modified", e.DateText);
-            bool recycled = e.Virtual && e.ZipEntry == null;
-            if (e.RelFolder != null) Fact(recycled ? "From" : "Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
+            bool recycled = e.Virtual && e.ZipEntry == null && e.DevObject == null;
+            if (e.RelFolder != null) Fact(recycled ? "From" : e.DevObject != null ? "Space" : "Folder", e.RelFolder.Length == 0 ? "(here)" : e.RelFolder);
             if (e.Cloud != CloudState.None) Fact("Status", e.StatusText);
             if (e.IsDir)
             {
@@ -93,9 +95,10 @@ namespace HallowFiles
             if (recycled) { body.Content = Note("In the Recycle Bin. Restore it to open it."); return; }
             if (e.Virtual)
             {
-                // inside a zip: preview a temp copy (small files only)
-                if (e.Size > 32L * 1024 * 1024) { body.Content = Note("Inside a zip and too big to preview here - open it to see it."); return; }
-                Async(gen, () => ZipBrowse.ToTemp(e), r => { var p = r as string; if (p != null) LoadByType(e, p, gen); else body.Content = Note("Couldn't read it from the zip."); });
+                // inside an archive or on a phone: preview a temp copy (small files only; media up to 128 MB)
+                var where = e.DevObject != null ? "on the device" : "inside the archive";
+                if (e.Size > (MediaPreview.IsMedia(e.Ext) ? 128L : 32L) * 1024 * 1024) { body.Content = Note("Too big to preview " + where + " - open it to see it."); return; }
+                Async(gen, () => ZipBrowse.ToTemp(e), r => { var p = r as string; if (p != null) LoadByType(e, p, gen); else body.Content = Note("Couldn't read it " + where + "."); });
                 return;
             }
             LoadByType(e, e.FullPath, gen);
@@ -104,7 +107,9 @@ namespace HallowFiles
         {
             var ext = e.Ext;
             if (ext == ".zip" && !e.Virtual) LoadZip(path, gen);
+            else if (SevenZip.IsArchiveName(e.Name) && !e.Virtual) LoadArchive(path, gen);
             else if (ImageExt.Contains(ext)) LoadImage(path, gen);
+            else if (MediaPreview.IsMedia(ext)) ShowMedia(e, path, gen);
             else if (TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) LoadText(path, gen, e.Size);
             else if (MediaExt.Contains(ext)) LoadMedia(path, gen);
             else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty) ShowHandler(path, ext);
@@ -145,6 +150,34 @@ namespace HallowFiles
                 var a = r as object[]; var img = a == null ? null : a[0] as ImageSource;
                 if (a != null && a[1] != null) Fact("Dimensions", (string)a[1]);
                 body.Content = img == null ? (UIElement)Note("Windows can't decode this image here.") : new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top };
+            });
+        }
+        // 1.3: video / audio - paused on the first frame, muted, plays only when asked; the media details underneath
+        void ShowMedia(FileEntry e, string path, int gen)
+        {
+            var mp = new MediaPreview(c, path, MediaPreview.VideoExt.Contains(e.Ext), null) { MaxHeight = 420, VerticalAlignment = VerticalAlignment.Top };
+            body.Content = mp;
+            Async(gen, () => Shell.MediaInfo(path), r => { var l = r as List<KeyValuePair<string, string>>; if (l != null) foreach (var kv in l) Fact(kv.Key, kv.Value); });
+        }
+        public MediaPreview ShowFakeMedia(FileEntry e, ImageSource frame, string time)
+        {
+            Show(e); var mp = new MediaPreview(c, null, true, null) { MaxHeight = 420, VerticalAlignment = VerticalAlignment.Top }; mp.Fake(frame, time); body.Content = mp;
+            Fact("Length", "4:12"); Fact("Frame size", "3840 x 2160"); Fact("Frame rate", "60 frames/second");
+            return mp;
+        }
+        // 1.3: a .7z / .rar / .tar / .gz: what's inside (7-Zip's listing), or how to see it
+        void LoadArchive(string path, int gen)
+        {
+            if (!SevenZip.Available) { body.Content = Note("Install 7-Zip (7-zip.org) and Hallow Files shows what's inside ." + System.IO.Path.GetExtension(path).TrimStart('.') + " files and opens them like folders (read only). Until then it opens with its own app."); return; }
+            Async(gen, () =>
+            {
+                var l = SevenZip.List(path);
+                return new object[] { l.Count, l.Sum(x => x.Size), string.Join("\n", l.Select(x => x.Path).Take(400)) + (l.Count > 400 ? "\n..." : "") };
+            }, r =>
+            {
+                var a = r as object[]; if (a == null) { body.Content = Note("7-Zip couldn't read this archive (damaged, or protected with a password)."); return; }
+                Fact("Entries", ((int)a[0]).ToString("N0")); Fact("Unpacked", Fmt.Size((long)a[1]));
+                body.Content = new TextBox { Style = Ui.St("Code"), Text = (string)a[2] };
             });
         }
         // a .zip: what's inside (read from its directory only)

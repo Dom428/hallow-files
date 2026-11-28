@@ -127,7 +127,31 @@ namespace HallowFiles
             try { var b = Imaging.CreateBitmapSourceFromHIcon(fi.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); b.Freeze(); return b; }
             finally { Native.DestroyIcon(fi.hIcon); }
         }
-        static ImageSource LoadLarge(Job j) { return Shell.Image(j.Path, j.Px, Shell.SIIGBF_BIGGERSIZEOK); }
+        static ImageSource LoadLarge(Job j)
+        {
+            if (MtpPath.Is(j.Path)) return DeviceThumb(j);   // 1.3: a phone's own thumbnail
+            return Shell.Image(j.Path, j.Px, Shell.SIIGBF_BIGGERSIZEOK);
+        }
+        // the device's thumbnail resource when it has one (photos usually do), else the big icon for the file type
+        static ImageSource DeviceThumb(Job j)
+        {
+            if ((j.Attr & Native.AttrDirectory) == 0)
+            {
+                var bytes = MtpBrowse.Thumbnail(j.Path);
+                if (bytes != null)
+                    try
+                    {
+                        var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                        b.DecodePixelWidth = j.Px * 2; b.StreamSource = new System.IO.MemoryStream(bytes); b.EndInit(); b.Freeze(); return b;
+                    }
+                    catch { }
+            }
+            var fi = new Native.SHFILEINFO(); var ext = (j.Attr & Native.AttrDirectory) != 0 ? "folder" : "file" + System.IO.Path.GetExtension(j.Path);
+            Native.SHGetFileInfo(ext, (j.Attr & Native.AttrDirectory) != 0 ? Native.AttrDirectory : Native.AttrNormal, ref fi, (uint)Marshal.SizeOf(fi), Native.SHGFI_ICON | Native.SHGFI_USEFILEATTRIBUTES);
+            if (fi.hIcon == IntPtr.Zero) return null;
+            try { var b = Imaging.CreateBitmapSourceFromHIcon(fi.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); b.Freeze(); return b; }
+            finally { Native.DestroyIcon(fi.hIcon); }
+        }
 
         class Job { public string Key, Path, Ext; public uint Attr; public bool Small; public int Px; }
         class Worker

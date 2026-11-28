@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.2";
+        public const string Version = "1.3";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -163,6 +163,7 @@ namespace HallowFiles
             DateTime lastCheck;
             if (!Paths.TestMode && (!DateTime.TryParse(S.LastUpdateCheck, out lastCheck) || (DateTime.Now - lastCheck).TotalHours > 20)) CheckForUpdate(false);
             ShowCrashNotice();
+            RefreshDevicesSoon();   // 1.3: phones and cameras for the sidebar
         }
         void Show(MainWindow w) { Windows.Add(w); w.Show(); LastActive = w; WriteStatus(false); }
 
@@ -331,6 +332,107 @@ namespace HallowFiles
                 }));
             }) { IsBackground = true, Name = "zip compress" }.Start();
         }
+        // ================================================================ 1.3: phones and cameras (read only; copying off goes through staging + IFileOperation)
+        DispatcherTimer devicesSoon; bool devicesBusy;
+        // the device list, looked at again on a background thread (at start, and when Windows says devices changed)
+        public void RefreshDevicesSoon()
+        {
+            if (SnapMode || Paths.TestMode) return;   // tests drive the device list themselves (a fake one)
+            if (devicesSoon == null) { devicesSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) }; devicesSoon.Tick += (s, e) => { devicesSoon.Stop(); RefreshDevicesNow(); }; }
+            devicesSoon.Stop(); devicesSoon.Start();
+        }
+        void RefreshDevicesNow()
+        {
+            if (devicesBusy) { RefreshDevicesSoon(); return; }
+            devicesBusy = true;
+            new Thread(() =>
+            {
+                try { MtpBrowse.RefreshDevices(); } catch { }
+                ui.BeginInvoke(new Action(() => { devicesBusy = false; foreach (var w in Windows) w.Side.Rebuild(); }));
+            }) { IsBackground = true, Name = "devices" }.Start();
+        }
+        // name clashes: Hallow asks once per item (with "for all"); tests answer through Ask
+        public Func<FileEntry, MtpBrowse.Clash> AskClash;
+        // copies items off a phone into dest: clashes decided first, then the device is read into staging, then one IFileOperation copy
+        public void CopyFromDevice(List<FileEntry> items, string dest, Window owner, Action<OpResult> done)
+        {
+            if (SnapMode || items == null || items.Count == 0 || dest == null) return;
+            var plan = new List<KeyValuePair<FileEntry, string>>(); bool replace = false;
+            var clashes = new HashSet<FileEntry>(MtpBrowse.Clashes(items, dest));
+            MtpBrowse.Clash? all = null; var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in items)
+            {
+                var name = e.Name;
+                if (clashes.Contains(e))
+                {
+                    MtpBrowse.Clash what;
+                    if (all.HasValue) what = all.Value;
+                    else if (AskClash != null) what = AskClash(e);
+                    else { bool forAll; what = ClashDialog.Ask(owner, e.Name, dest, clashes.Count, out forAll); if (forAll) all = what; }
+                    if (what == MtpBrowse.Clash.Skip) continue;
+                    if (what == MtpBrowse.Clash.KeepBoth) name = MtpBrowse.FreeName(dest, e.Name, taken);
+                    else replace = true;
+                }
+                taken.Add(name); plan.Add(new KeyValuePair<FileEntry, string>(e, name));
+            }
+            if (plan.Count == 0) { if (done != null) done(new OpResult { Error = "nothing", Hr = -1 }); return; }
+            long total = MtpBrowse.TotalSize(plan.Select(p => p.Key));
+            var job = BackgroundJob("Copying " + Fmt.Count(plan.Count, "item") + " off the device"); job.Total = total; var stop = job.Cts.Token;
+            new Thread(() =>
+            {
+                string stage = null, err = null; List<string> tops = null;
+                try { stage = TempArea.New("stage"); tops = MtpBrowse.CopyOut(plan, stage, stop, b => job.Bytes = b); }
+                catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() =>
+                {
+                    EndJob(job);
+                    if (job.Cancelled || err != null || tops == null || tops.Count == 0)
+                    {
+                        TempArea.Remove(stage);
+                        if (!job.Cancelled) Flash("triangle-exclamation", err != null ? "Couldn't copy from the device: " + err : "Nothing was copied.", 4);
+                        if (done != null) done(new OpResult { Error = err ?? "nothing", Cancelled = job.Cancelled, Hr = -1 });
+                        return;
+                    }
+                    Ops.Start(new OpRequest { Kind = OpKind.Copy, Sources = tops, DestFolder = dest, Owner = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle, Replace = replace, Title = "Copying " + (tops.Count == 1 ? "\"" + Path.GetFileName(tops[0]) + "\"" : tops.Count + " items") + " from the device to " + Places.Pretty(dest) }, r =>
+                    {
+                        new Thread(() => TempArea.Remove(stage)) { IsBackground = true }.Start();
+                        if (!r.Ok && !r.Cancelled && r.Error != null) Flash("triangle-exclamation", r.Error, 4);
+                        if (done != null) done(r);
+                    });
+                }));
+            }) { IsBackground = true, Name = "copy from device" }.Start();
+        }
+        // a file on a phone: copied to Hallow's temp folder, then opened with its app
+        public void OpenFromDevice(FileEntry e, Window owner)
+        {
+            if (SnapMode || e == null) return;
+            var job = BackgroundJob("Opening " + e.Name + " from the device"); job.Total = e.Size;
+            new Thread(() =>
+            {
+                string p = null, err = null; try { p = MtpBrowse.ToTemp(e); } catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() => { EndJob(job); if (p != null) ShellOpen(p, owner); else Flash("triangle-exclamation", "Couldn't copy it from the device" + (err != null ? ": " + err : "."), 4); }));
+            }) { IsBackground = true, Name = "device open" }.Start();
+        }
+
+        // ================================================================ 1.3: workspaces (named sets of tabs, settings.json)
+        public event Action WorkspacesChanged;
+        public Workspace SaveWorkspace(string name, MainWindow w)
+        {
+            name = (name ?? "").Trim(); if (name.Length == 0 || w == null) return null;
+            var st = w.State();
+            var ws = new Workspace { Name = name, Dual = st.Dual, ActivePane = st.ActivePane, Panes = st.Panes.Select(p => new PaneState { Active = p.Active, Tabs = p.Tabs.Select(t => new TabState { Path = t.Path, View = t.View, Sort = t.Sort, Desc = t.Desc }).ToList() }).ToList(), Saved = DateTime.Now.ToString("s") };
+            S.Workspaces.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            S.Workspaces.Add(ws); S.Save();
+            var h = WorkspacesChanged; if (h != null) h();
+            return ws;
+        }
+        public void DeleteWorkspace(string name)
+        {
+            if (S.Workspaces.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) == 0) return;
+            S.Save(); var h = WorkspacesChanged; if (h != null) h();
+        }
+        public Workspace WorkspaceNamed(string name) { return S.Workspaces.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)); }
+
         // ================================================================ 1.2: tags, resize / convert, Hallow Notes
         public readonly TagStore Tags;
         public event Action TagCountsChanged;

@@ -27,7 +27,7 @@ namespace HallowFiles
         public Pane ActivePane;
         readonly Grid body = new Grid(), paneGrid = new Grid();
         readonly ColumnDefinition sideCol, previewCol, previewSplitCol;
-        public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick;
+        public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick; public readonly Palette Commands;
         ToggleButton dualBtn, previewBtn, sizeBtn, spaceBtn, iconsBtn;
         Button undoBtn, compareBtn;
         public bool ClosingForQuit;
@@ -69,6 +69,7 @@ namespace HallowFiles
             Progress = new ProgressPanel(c); Grid.SetColumn(Progress, 2); Grid.SetColumnSpan(Progress, 3); body.Children.Add(Progress);
             Grid.SetRow(body, 1); root.Children.Add(body);
             Quick = new QuickLook(this, c); Grid.SetRow(Quick, 1); root.Children.Add(Quick);
+            Commands = new Palette(this); Grid.SetRowSpan(Commands, 2); root.Children.Add(Commands);   // 1.3: Ctrl+K
             Content = root;
 
             var left = AddPane(0);
@@ -86,6 +87,8 @@ namespace HallowFiles
             Closing += (s, e) => c.WindowClosing(this);
             Closed += (s, e) => c.WindowClosed(this);
             Activated += (s, e) => c.LastActive = this;
+            // 1.3: Windows says devices changed (a phone plugged in / out): look at the device list again
+            SourceInitialized += (s, e) => { var src = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle); if (src != null) src.AddHook((IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) => { if (msg == 0x0219) c.RefreshDevicesSoon(); return IntPtr.Zero; }); };
             c.Ops.Changed += UpdateToolbar;
             UpdateToolbar();
         }
@@ -147,7 +150,9 @@ namespace HallowFiles
             dualBtn = tg("table-columns", "Dual pane (F4) - F5 copies and F6 moves to the other side", () => ToggleDual());
             compareBtn = b("arrow-right-arrow-left", "Compare the two folders (dual pane) - by name, size and date; copy what's newer to the other side", () => CompareFolders());
             undoBtn = b("rotate-left", "Undo (Ctrl+Z)", Undo);
-            foreach (var x in new UIElement[] { sizeBtn, spaceBtn, previewBtn, dualBtn, compareBtn, sep(), undoBtn, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
+            var dupBtn = b("clone", "Find duplicate files here (or on a drive)", () => FindDuplicates());
+            var palBtn = b("bolt", "Command palette (Ctrl+K) - every action, folder and setting", () => OpenPalette(null));
+            foreach (var x in new UIElement[] { sizeBtn, spaceBtn, previewBtn, dualBtn, compareBtn, dupBtn, sep(), undoBtn, palBtn, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
             DockPanel.SetDock(rightSp, Dock.Right); bar.Children.Add(rightSp);
             return line;
         }
@@ -248,8 +253,11 @@ namespace HallowFiles
             foreach (var e in items.Take(16))
             {
                 if (e.IsDir) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
+                if (kind == "mtp") { c.OpenFromDevice(e, this); continue; }
+                if (kind == "zip" && ZipPath.IsArchiveName(e.Name) && c.S.OpenZipsInside) { OpenNestedArchive(p, e); continue; }
                 if (kind == "zip") { c.OpenFromZip(e, this); continue; }
-                if (e.Ext == ".zip" && c.S.OpenZipsInside && !e.Virtual) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
+                if (ZipPath.IsArchiveName(e.Name) && c.S.OpenZipsInside && !e.Virtual) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
+                if (SevenZip.IsArchiveName(e.Name) && !SevenZip.Available && !e.Virtual) c.Flash("file-zipper", "Hallow Files can browse ." + e.Ext.TrimStart('.') + " files like folders when 7-Zip is installed - opening it with its own app.", 4);
                 if (e.Ext == ".lnk") { var t = Places.LinkTarget(e.FullPath); if (t != null && Directory.Exists(t)) { if (newTab) p.NewTab(t, true); else p.Navigate(t); continue; } }
                 c.ShellOpen(e.FullPath, this);
             }
@@ -264,6 +272,7 @@ namespace HallowFiles
             var k = ActivePane.Kind;
             if (k == "zip") { c.Flash("file-zipper", "Zips are read only in Hallow Files - extract it first (Extract all), then change the files.", 3); return true; }
             if (k == "recycle") { c.Flash("trash-can", "The Recycle Bin is read only here: Restore puts items back, Empty deletes them for good.", 3); return true; }
+            if (k == "mtp") { c.Flash("mobile-screen", "Phones and cameras are read only in Hallow Files - copy files to the PC (Copy to PC, or F5 in dual pane).", 3.5); return true; }
             return false;
         }
 
@@ -286,6 +295,20 @@ namespace HallowFiles
         public void CutCopy(bool cut)
         {
             if (ActivePane.Kind == "recycle") { ReadOnlyHere(); return; }
+            if (ActivePane.Kind == "mtp")
+            {
+                // copying off a phone: temp copies go on the clipboard (small selections; "Copy to PC" is the way for big ones)
+                if (cut) { ReadOnlyHere(); return; }
+                var sel = ActivePane.Selected.Where(e => !e.IsDir).ToList(); if (sel.Count == 0) { c.Flash("mobile-screen", "Select files (folders: use Copy to PC).", 2.5); return; }
+                if (sel.Sum(e => e.Size) > 512L * 1024 * 1024) { c.Flash("mobile-screen", "That's a lot to put on the clipboard - use Copy to PC instead.", 3); return; }
+                try
+                {
+                    var made = sel.Select(e => MtpBrowse.ToTemp(e)).Where(x => x != null).ToList();
+                    if (made.Count > 0) { FileClipboard.Set(made, false); c.Flash("copy", "Copied " + Fmt.Count(made.Count, "file") + " off the device - paste anywhere.", 2); }
+                }
+                catch (Exception e) { c.Flash("triangle-exclamation", "Couldn't copy from the device: " + e.Message, 4); }
+                return;
+            }
             if (ActivePane.Kind == "zip")
             {
                 // copying out of a zip: the selected files are unpacked to Hallow's temp folder and those go on the clipboard
@@ -364,6 +387,7 @@ namespace HallowFiles
         {
             if (ActivePane.Kind == "recycle") { var names = ActivePane.Selected.Select(e => e.Tag as string).Where(x => x != null).ToList(); if (names.Count > 0 && !Paths.TestMode) ShellMenu.InvokeVerb(this, null, names, "properties"); return; }
             if (ActivePane.Kind == "zip") { string zip, inner; if (ZipPath.Split(ActivePane.CurrentFolder, out zip, out inner)) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, zip, null); return; }
+            if (ActivePane.Kind == "mtp") { var s1 = ActivePane.Selected; c.Flash("mobile-screen", s1.Count == 1 ? s1[0].Name + "  -  " + (s1[0].IsDir ? "folder" : Fmt.Size(s1[0].Size)) + "  -  " + s1[0].DateText : "On the device: " + Fmt.Count(s1.Count, "item") + " selected.", 3); return; }
             var paths = SelectedPaths;
             if (paths.Count == 0) { if (InFolder) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, ActivePane.CurrentFolder, null); return; }
             if (paths.Count == 1) Native.SHObjectProperties(Hwnd, Native.SHOP_FILEPATH, paths[0], null);
@@ -387,6 +411,7 @@ namespace HallowFiles
             var other = OtherPane; if (other == null || !other.InRealFolder || other.Active.Loc.Query != null) { c.Flash("table-columns", "Open a folder (not a zip or the Recycle Bin) in the other pane first.", 2.5); return; }
             if (ActivePane.Kind == "recycle") { ReadOnlyHere(); return; }
             if (ActivePane.Kind == "zip") { if (move) { ReadOnlyHere(); return; } ExtractSelected(ActivePane, other.CurrentFolder, other); return; }
+            if (ActivePane.Kind == "mtp") { if (move) { ReadOnlyHere(); return; } CopyFromDeviceTo(ActivePane, other); return; }
             var paths = SelectedPaths; if (paths.Count == 0) return;
             var dest = other.CurrentFolder;
             if (c.S.ConfirmDualCopy && !Snap.On && !Paths.TestMode)
@@ -403,6 +428,7 @@ namespace HallowFiles
             var folder = p.CurrentFolder; if (folder == null) return;
             var extra = new List<MenuAction>();
             if (p.Kind == "zip") { ZipMenu(p, sel); return; }
+            if (p.Kind == "mtp") { DeviceMenu(p, sel); return; }
             if (p.Kind == "recycle") { RecycleMenu(p, sel); return; }
             if (sel.Count == 0)
             {
@@ -430,12 +456,12 @@ namespace HallowFiles
             if (sel.Count == 1 && sel[0].IsDir) { var f = sel[0].FullPath; extra.Add(new MenuAction(c.IsPinned(f) ? "Unpin from Home" : "Pin to Home", () => { if (c.IsPinned(f)) c.Unpin(f); else c.Pin(f); })); }
             if (sel.Count > 1) extra.Add(new MenuAction("Bulk rename...", BulkRenameSelected));
             if (p.Active.Loc.Query != null && sel.Count == 1) extra.Add(new MenuAction("Open the folder it's in", () => { p.Navigate(itemFolder); p.SelectWhenThere(new[] { sel[0].Name }, null); }));
-            if (sel.Count == 1 && !sel[0].IsDir && sel[0].Ext == ".zip")
+            if (sel.Count == 1 && !sel[0].IsDir && ZipPath.IsArchiveName(sel[0].Name))
             {
                 var z = sel[0].FullPath;
                 extra.Add(new MenuAction("Extract all (to a new folder)", () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, Path.GetFileNameWithoutExtension(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
                 extra.Add(new MenuAction("Extract here", () => c.ExtractZip(z, null, itemFolder, null, Hwnd, r => SelectAfter(p, itemFolder, r))));
-                extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with Windows' zip handler" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
+                extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with its own app" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
             }
             if (p.Active.Loc.Query == null) extra.Add(new MenuAction("Compress to .zip", CompressSelected));
             extra.AddRange(V12Items(p, sel));
@@ -540,7 +566,7 @@ namespace HallowFiles
         string ZipOf(Pane p)
         {
             string zip, inner; if (ZipPath.Split(p.CurrentFolder, out zip, out inner)) return zip;
-            var sel = p.Selected; if (sel.Count == 1 && sel[0].Ext == ".zip" && !sel[0].Virtual) return sel[0].FullPath;
+            var sel = p.Selected; if (sel.Count == 1 && ZipPath.IsArchiveName(sel[0].Name) && !sel[0].Virtual) return sel[0].FullPath;
             return null;
         }
         // "Extract all": into a new folder named after the zip, next to it; here = the contents straight into the zip's folder
@@ -548,7 +574,8 @@ namespace HallowFiles
         {
             var zip = ZipOf(p); if (zip == null) return;
             var dest = Path.GetDirectoryName(zip);
-            var sub = here ? null : UniqueName(dest, Path.GetFileNameWithoutExtension(zip));
+            var bare = Path.GetFileNameWithoutExtension(zip); if (bare.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) bare = bare.Substring(0, bare.Length - 4);
+            var sub = here ? null : UniqueName(dest, bare);
             c.ExtractZip(zip, null, dest, sub, Hwnd, r => { if (r.Ok) c.Flash("box-open", "Extracted to " + (sub ?? Places.Pretty(dest)) + ".", 3); });
         }
         public void ExtractSelected(Pane p, string dest, Pane select)
@@ -585,6 +612,179 @@ namespace HallowFiles
             c.Flash(err == null ? "trash" : "triangle-exclamation", err ?? "The Recycle Bin is empty.", 3);
             if (p.Kind == "recycle") p.Refresh();
         }
+        // ================================================================ 1.3: phones, archives inside archives, the palette, workspaces, duplicates
+        // a .tar inside a .gz (or any archive inside an archive): its temp copy opens as a folder
+        void OpenNestedArchive(Pane p, FileEntry e)
+        {
+            var job = e.Size; var pane = p;
+            new System.Threading.Thread(() =>
+            {
+                string t = null, err = null; try { t = ZipBrowse.ToTemp(e); } catch (Exception x) { err = x.Message; }
+                Dispatcher.BeginInvoke(new Action(() => { if (t != null) pane.Navigate(t); else c.Flash("triangle-exclamation", "Couldn't take it out of the archive" + (err != null ? ": " + err : "."), 4); }));
+            }) { IsBackground = true, Name = "nested archive" }.Start();
+        }
+        // copy the selection (nothing selected = everything here) off the device: to the other pane, or a folder you choose
+        public void CopyFromDeviceTo(Pane p, Pane target)
+        {
+            if (p == null || p.Kind != "mtp" || p.Active == null || p.Active.Model == null) return;
+            var sel = p.Selected; if (sel.Count == 0) sel = p.Active.Model.View.Items.ToList();
+            if (sel.Count == 0) { c.Flash("mobile-screen", "Nothing here to copy.", 2); return; }
+            string dest = target != null ? target.CurrentFolder : null;
+            if (dest == null)
+            {
+                if (Paths.TestMode || Snap.On) return;
+                using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Copy " + Fmt.Count(sel.Count, "item") + " from the device to:", ShowNewFolderButton = true, SelectedPath = Places.Known(Places.Pictures) ?? "" })
+                {
+                    if (fb.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    dest = fb.SelectedPath;
+                }
+            }
+            if (MtpPath.Is(dest) || ZipPath.IsZip(dest)) { c.Flash("mobile-screen", "Choose a folder on this PC.", 2.5); return; }
+            var d = dest; var tp = target;
+            c.CopyFromDevice(sel, d, this, r => { if (r.Ok) { c.Flash("download", "Copied " + Fmt.Count(r.Done.Count, "item") + " to " + Places.Pretty(d) + ".", 3); if (tp != null) SelectAfter(tp, d, r); } });
+        }
+        void DeviceMenu(Pane p, List<FileEntry> sel)
+        {
+            var extra = new List<MenuAction>();
+            if (sel.Count > 0)
+            {
+                extra.Add(new MenuAction(sel.Count == 1 && sel[0].IsDir ? "Open" : "Open (from a temp copy)", () => Open(p, sel, false)));
+                if (sel.All(e => e.IsDir)) extra.Add(new MenuAction("Open in new tab", () => Open(p, sel, true)));
+                if (sel.Any(e => !e.IsDir)) extra.Add(new MenuAction("Quick look\tSpace", () => QuickLookToggle()));
+                extra.Add(MenuAction.Sep());
+                extra.Add(new MenuAction("Copy to PC...", () => CopyFromDeviceTo(p, null)));
+                var other = OtherPane; if (other != null && other.InRealFolder && other.Active.Loc.Query == null) extra.Add(new MenuAction("Copy to the other pane\tF5", () => CopyFromDeviceTo(p, other)));
+                if (sel.Any(e => !e.IsDir)) extra.Add(new MenuAction("Copy\tCtrl+C", () => CutCopy(false)));
+            }
+            else
+            {
+                extra.Add(new MenuAction("Copy everything here to PC...", () => CopyFromDeviceTo(p, null)));
+                extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
+            }
+            extra.Add(MenuAction.Sep());
+            extra.Add(new MenuAction("Read only: Hallow Files never changes a phone", null));
+            ShellMenu.Show(this, null, null, extra, null);
+        }
+
+        public void OpenPalette(string text) { if (Quick.IsOpen) Quick.Close(); Commands.Open(PaletteCommands(), text); }
+        // everything the palette can do, with the shortcut each has
+        public List<PaletteCommand> PaletteCommands()
+        {
+            var l = new List<PaletteCommand>(); var p = ActivePane;
+            Action<string, string, string, string, Action> act = (title, keys, icon, hint, a) => l.Add(new PaletteCommand { Title = title, Group = "Action", Shortcut = keys, Icon = icon, Hint = hint, Run = a, Order = l.Count });
+            act("New folder", "Ctrl+Shift+N", "folder-plus", null, NewFolder);
+            act("New tab", "Ctrl+T", "plus", null, () => ActivePane.NewTab(ActivePane.CurrentFolder, true));
+            act("Close tab", "Ctrl+W", "xmark", null, () => { if (ActivePane.Active != null) ActivePane.CloseTab(ActivePane.Active); });
+            act("Reopen closed tab", "Ctrl+Shift+T", "rotate-left", null, () => c.ReopenTab(ActivePane));
+            act("New window", "Ctrl+N", "window-restore", null, () => c.NewWindow(ActivePane.CurrentFolder));
+            act("Cut", "Ctrl+X", "scissors", null, () => CutCopy(true));
+            act("Copy", "Ctrl+C", "copy", null, () => CutCopy(false));
+            act("Paste", "Ctrl+V", "clipboard", null, Paste);
+            act("Rename", "F2", "pen", null, RenameSelected);
+            act("Bulk rename", "F2 (several)", "wand-magic-sparkles", "rename many files with a preview", BulkRenameSelected);
+            act("Delete (to the Recycle Bin)", "Del", "trash-can", null, () => Delete(false));
+            act("Delete permanently", "Shift+Del", "trash", "Windows asks first", () => Delete(true));
+            act("Undo", "Ctrl+Z", "rotate-left", c.Ops.UndoLabel, Undo);
+            act("Copy path", "Ctrl+Shift+C", "copy", null, CopyPath);
+            act("Properties", "Alt+Enter", "circle-info", null, Properties);
+            act("Compress to .zip", null, "file-zipper", null, CompressSelected);
+            act("Extract all", null, "box-open", "zip / 7z / rar into a new folder", () => ExtractAll(ActivePane, false));
+            act("Refresh", "F5 / Ctrl+R", "arrows-rotate", null, () => ActivePane.Refresh());
+            act("Back", "Alt+Left", "arrow-left", null, () => ActivePane.GoBack());
+            act("Forward", "Alt+Right", "arrow-right", null, () => ActivePane.GoForward());
+            act("Up one folder", "Alt+Up / Backspace", "arrow-up", null, () => ActivePane.GoUp());
+            act("Type a path (address bar)", "Ctrl+L", "pen-to-square", null, () => ActivePane.Address.Edit());
+            act("Filter / search this folder", "Ctrl+F", "magnifying-glass", null, () => { ActivePane.FilterBox.Focus(); ActivePane.FilterBox.SelectAll(); });
+            act("Quick look", "Space", "eye", null, () => QuickLookToggle());
+            act("Preview pane", "Alt+P", "eye", PreviewOn ? "on" : "off", TogglePreview);
+            act("Dual pane", "F4", "table-columns", Dual ? "on" : "off", () => ToggleDual());
+            act("Copy to the other pane", "F5 (dual pane)", "copy", null, () => ToOtherPane(false));
+            act("Move to the other pane", "F6 (dual pane)", "arrow-right", null, () => ToOtherPane(true));
+            act("Switch pane", "Tab (dual pane)", "table-columns", null, () => { var o = OtherPane; if (o != null) { Activate(o); o.FocusList(); } });
+            act("Details view", "Ctrl+Shift+6", "list", null, () => { ActivePane.SetView("details"); UpdateToolbar(); });
+            act("Icons view (thumbnails)", "Ctrl+Shift+2", "table-cells-large", null, () => { ActivePane.SetView("icons"); UpdateToolbar(); });
+            foreach (var kv in new[] { new[] { "name", "Name" }, new[] { "date", "Date modified" }, new[] { "type", "Type" }, new[] { "size", "Size" } }) { var key = kv[0]; act("Sort by " + kv[1].ToLowerInvariant(), null, "arrow-down-wide-short", null, () => ActivePane.SetSort(key, key == "date" || key == "size")); }
+            act("Folder sizes in the Size column", null, "calculator", c.S.SizeColumn ? "on" : "off", ToggleSizeColumn);
+            act("What's using space here", null, "chart-pie", null, () => { ActivePane.ToggleSpace(); UpdateToolbar(); });
+            act("Calculate folder size", null, "calculator", null, () => { var sel = ActivePane.Selected.Where(e => e.IsDir && !e.Virtual).ToList(); if (sel.Count > 0) foreach (var e in sel) c.CalculateSize(e, null); else if (ActivePane.InRealFolder) c.CalculateSize(null, ActivePane.CurrentFolder); });
+            act("Compare the two folders", null, "arrow-right-arrow-left", "dual pane", () => CompareFolders());
+            act("Find duplicate files", null, "clone", "this folder or a drive", () => FindDuplicates());
+            act("Open in Terminal", null, "terminal", null, () => c.OpenTerminal(ActivePane.InRealFolder ? ActivePane.CurrentFolder : null));
+            act("Open in Hallow Find", null, "magnifying-glass", null, () => { if (ActivePane.InRealFolder) c.OpenInFind(ActivePane.CurrentFolder); });
+            act("Pin this folder to Home", null, "thumbtack", null, () => { if (ActivePane.InRealFolder) c.Pin(ActivePane.CurrentFolder); });
+            act("Copy from the device to PC...", null, "download", "phones and cameras", () => CopyFromDeviceTo(ActivePane, null));
+            act("Save tabs as a workspace...", null, "briefcase", "both panes, by name", () => SaveWorkspaceAsk());
+            act("Restore Recycle Bin items", null, "trash-can-arrow-up", null, () => RestoreSelected(ActivePane));
+            act("Empty Recycle Bin", null, "trash", "asks first", () => EmptyRecycleBin(ActivePane));
+            act("Settings", null, "gear", null, () => c.OpenSettings(this, null));
+            act("Settings: Open folders with Hallow Files", null, "folder-open", null, () => c.OpenSettings(this, "default"));
+            act("About Hallow Files / check for updates", null, "circle-info", null, () => c.OpenSettings(this, "about"));
+            // settings that flip
+            Action<string, bool, Action<bool>> set = (title, on, apply) => l.Add(new PaletteCommand { Title = title, Group = "Setting", Hint = on ? "on - choose to turn off" : "off - choose to turn on", Icon = "sliders", Run = () => { apply(!on); c.S.Save(); }, Order = l.Count });
+            set("Show hidden files", c.S.ShowHidden, v => { c.S.ShowHidden = v; c.RefreshAll(); });
+            set("Show file name extensions", c.S.ShowExtensions, v => { c.S.ShowExtensions = v; FileEntry.ShowExtensions = v; c.RefreshAll(); });
+            set("Typing in the list filters it", c.S.TypingFilters, v => c.S.TypingFilters = v);
+            set("Ask before F5 / F6 to the other pane", c.S.ConfirmDualCopy, v => c.S.ConfirmDualCopy = v);
+            set("Reopen my tabs at start", c.S.RestoreSession, v => c.S.RestoreSession = v);
+            set("Remember each folder's view", c.S.RememberFolderViews, v => c.S.RememberFolderViews = v);
+            set("Open zip / 7z / rar files as folders", c.S.OpenZipsInside, v => c.S.OpenZipsInside = v);
+            set("Use Windows' preview handlers", c.S.PreviewHandlers, v => c.S.PreviewHandlers = v);
+            l.Add(new PaletteCommand { Title = "Look: light", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Light; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
+            l.Add(new PaletteCommand { Title = "Look: dark", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Dark; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
+            l.Add(new PaletteCommand { Title = "Look: follow Hallow", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Follow; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
+            // tags
+            foreach (var t in TagColors.All)
+            {
+                var tag = t;
+                l.Add(new PaletteCommand { Title = "Show everything tagged " + TagColors.Name(tag), Group = "Tag", Icon = "tag", Run = () => ShowTag(tag), Order = l.Count });
+                l.Add(new PaletteCommand { Title = "Tag the selection " + TagColors.Name(tag), Group = "Tag", Icon = "tag", Run = () => { var paths = ActivePane.Selected.Where(e => !e.Virtual).Select(e => e.FullPath).ToList(); if (paths.Count > 0) c.SetTag(paths, tag, true); }, Order = l.Count });
+            }
+            l.Add(new PaletteCommand { Title = "Remove all tags from the selection", Group = "Tag", Icon = "tag", Run = () => { var paths = ActivePane.Selected.Where(e => !e.Virtual).Select(e => e.FullPath).ToList(); if (paths.Count > 0) c.Tags.Clear(paths); }, Order = l.Count });
+            // workspaces
+            foreach (var ws in c.S.Workspaces.ToList())
+            {
+                var name = ws.Name;
+                l.Add(new PaletteCommand { Title = "Open workspace " + name, Group = "Workspace", Icon = "briefcase", Hint = Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? ", dual pane" : ""), Run = () => OpenWorkspace(name), Order = l.Count });
+                l.Add(new PaletteCommand { Title = "Update workspace " + name + " with these tabs", Group = "Workspace", Icon = "floppy-disk", Run = () => { c.SaveWorkspace(name, this); c.Flash("briefcase", "Workspace \"" + name + "\" updated.", 2); }, Order = l.Count });
+                l.Add(new PaletteCommand { Title = "Delete workspace " + name, Group = "Workspace", Icon = "trash-can", Run = () => c.DeleteWorkspace(name), Order = l.Count });
+            }
+            // places: known folders, drives, phones, pins, recent folders
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string, string, string, string> go = (title, path, icon, hint) => { if (path != null && !seen.Add(path.TrimEnd('\\'))) return; var pp = path; l.Add(new PaletteCommand { Title = title, Group = "Go to", Icon = icon, Hint = hint, Run = () => { if (Native.CtrlDown) ActivePane.NewTab(pp, true); else ActivePane.Navigate(pp); }, Order = l.Count }); };
+            go("Home", null, "house", "pins, recent, drives");
+            foreach (var pl in Places.All().Where(x => x.Path != null)) go(pl.Name, pl.Path, pl.Icon, pl.Group == "drives" || pl.Group == "network" ? pl.Path : pl.Group == "devices" ? "phone / camera" : RecycleBin.Is(pl.Path) ? null : pl.Path);
+            foreach (var pin in c.Pins) go(Places.Pretty(pin), pin, "thumbtack", pin);
+            foreach (var r in c.RecentFolders.Take(24)) go(Places.Pretty(r), r, "clock-rotate-left", r);
+            return l;
+        }
+        public void SaveWorkspaceAsk()
+        {
+            var def = c.S.Workspaces.Count == 0 ? "Work" : "Workspace " + (c.S.Workspaces.Count + 1);
+            var name = TextPrompt.Ask(this, "Save workspace - Hallow Files", "A NAME FOR THESE TABS (BOTH PANES)", def, "Save");
+            if (name == null) return;
+            var ws = c.SaveWorkspace(name, this);
+            if (ws != null) c.Flash("briefcase", "Saved \"" + ws.Name + "\" (" + Fmt.Count(ws.TabCount, "tab") + "). Open it from the sidebar or Ctrl+K.", 3);
+        }
+        // the workspace's tabs replace this window's (Ctrl+Shift+T brings closed ones back)
+        public bool OpenWorkspace(string name)
+        {
+            var ws = c.WorkspaceNamed(name); if (ws == null || ws.Panes.Count == 0) { c.Flash("briefcase", "There's no workspace called \"" + name + "\".", 2.5); return false; }
+            if (Quick.IsOpen) Quick.Close();
+            Panes[0].ReplaceTabs(ws.Panes[0]);
+            if (ws.Dual && ws.Panes.Count > 1) { if (!Dual) ToggleDual(ws.Panes[1]); if (Panes.Count > 1) Panes[1].ReplaceTabs(ws.Panes[1]); }
+            else if (Dual) ToggleDual();
+            Activate(ws.Dual && ws.ActivePane == 1 && Panes.Count > 1 ? Panes[1] : Panes[0]);
+            Side.Highlight(); UpdateToolbar(); SaveSessionSoon();
+            return true;
+        }
+        public DupesWindow FindDuplicates()
+        {
+            var folder = ActivePane.InRealFolder && ActivePane.Active.Loc.Query == null ? ActivePane.CurrentFolder : null;
+            var w = new DupesWindow(c, folder, this);
+            if (!Snap.On && !Paths.TestMode) w.Show();
+            return w;
+        }
+
         public bool QuickLookToggle()
         {
             if (Quick.IsOpen) { Quick.Close(); return false; }
@@ -614,6 +814,9 @@ namespace HallowFiles
             var mods = Keyboard.Modifiers; bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift), alt = mods.HasFlag(ModifierKeys.Alt);
             var p = ActivePane;
             bool inText = Keyboard.FocusedElement is TextBox;
+            // 1.3: the command palette (Ctrl+K) - while it's open, its box has the keys
+            if (ctrl && !shift && key == Key.K) { if (Commands.IsOpen) Commands.Close(); else OpenPalette(null); e.Handled = true; return; }
+            if (Commands.IsOpen) return;
             // quick look owns the arrows, Enter, Esc and Space while it's open
             if (Quick.IsOpen && !ctrl && !alt && Quick.Key(key)) { e.Handled = true; return; }
             if (Quick.IsOpen && (ctrl || alt)) Quick.Close();

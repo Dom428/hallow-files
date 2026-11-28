@@ -27,6 +27,8 @@ namespace HallowFiles
         public long Created;                  // FILETIME (UTC), from the same FindFirstFileEx record (free)
         public bool Virtual;                  // not a file on disk: an entry inside a zip, or an item in the Recycle Bin
         public string ZipEntry;               // inside a zip: the entry's full name ("docs/a.txt"; folders end with "/")
+        public string DevObject;              // 1.3: on a phone / camera: the object's ID on the device (WPD)
+        public string Git;                    // 1.3: the Git badge (M, A, D, R, ??, U) - null = clean / not in a repository
         public long FolderSize = -1;          // folders: worked out on demand (-1 = not yet, -2 = working)
         public string RelFolder;              // search results: the folder relative to where the search started
         public double Share;                  // "What's using space": share of the folder (0..1)
@@ -98,6 +100,10 @@ namespace HallowFiles
         public void ShareKnown(double s) { Share = s; Raise("ShareText"); Raise("SharePct"); }
         public void RenameTo(string name) { Name = name; ext = null; typeText = null; icon = null; thumb = null; Raise("DisplayName"); Raise("TypeText"); Raise("Icon"); Raise("Thumb"); }
         public override string ToString() { return Name; }
+        public string GitText { get { return Git ?? ""; } }
+        public Brush GitBrush { get { return GitStatus.Brush(Git); } }
+        public string GitTip { get { return Git == null ? null : GitStatus.Text(Git); } }
+        public void SetGit(string badge) { if (badge == Git) return; Git = badge; Raise("GitText"); Raise("GitBrush"); Raise("GitTip"); }
         // 1.2: colour tags (null = none; looked up by path in the tag store, which follows the file's ID)
         public static Func<string, List<string>> TagLookup;
         public List<string> TagNames { get { if (Virtual || TagLookup == null) return null; var t = TagLookup(FullPath); return t == null || t.Count == 0 ? null : t; } }
@@ -213,6 +219,7 @@ namespace HallowFiles
                 case "size": k = (a, b) => a.SortSize.CompareTo(b.SortSize); break;
                 case "type": k = (a, b) => string.Compare(a.TypeText, b.TypeText, StringComparison.CurrentCultureIgnoreCase); break;
                 case "folder": k = (a, b) => Natural.Compare(a.RelFolder, b.RelFolder); break;
+                case "git": k = (a, b) => string.CompareOrdinal(a.Git ?? "", b.Git ?? ""); break;
                 default: k = null; break;
             }
             return (a, b) =>
@@ -319,12 +326,13 @@ namespace HallowFiles
         readonly object qLock = new object(); readonly HashSet<string> pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase); bool overflow;
         Stopwatch clock; DateTime lastRebuild;
 
-        public readonly string Kind;                      // fs | zip | recycle
+        public readonly string Kind;                      // fs | zip (zips and 7-Zip archives) | recycle | mtp (phones, 1.3)
         public IRecycleBin RecycleSource;                 // the Recycle Bin view's source (real, or a fake in tests)
         public FolderModel(string path, Dispatcher dispatcher)
         {
             Path = path; ui = dispatcher;
-            Kind = path == RecycleBin.Key ? "recycle" : ZipPath.IsZip(path) ? "zip" : "fs";
+            Kind = path == RecycleBin.Key ? "recycle" : MtpPath.Is(path) ? "mtp" : ZipPath.IsZip(path) ? "zip" : "fs";
+            if (Kind == "fs" && GitStatus.Available) GitRoot = GitStatus.RepoRoot(path);   // 1.3: inside a Git working tree?
         }
         public bool IsVirtual { get { return Kind != "fs"; } }
         public int TotalCount { get { return all.Count(e => Visible(e)); } }
@@ -362,6 +370,30 @@ namespace HallowFiles
             Loading = true; Error = null; FirstBatchMs = FullMs = -1; clock = Stopwatch.StartNew(); lastRebuild = DateTime.MinValue;
             Fire();
             var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = !SpaceMode;
+            if (Kind == "mtp" && !IsSearch)
+            {
+                // 1.3: a phone / camera folder - rows show up as the device answers (it can be slow); no watcher
+                var mt = new Thread(() =>
+                {
+                    string err = null; var acc = new List<FileEntry>(); var sent = Stopwatch.StartNew(); bool first = true; int sentUpTo = 0;
+                    try
+                    {
+                        err = MtpBrowse.List(path, stop, b =>
+                        {
+                            acc.AddRange(b);
+                            if (first || sent.ElapsedMilliseconds > 300) { first = false; sent.Restart(); var copy = acc.GetRange(sentUpTo, acc.Count - sentUpTo); sentUpTo = acc.Count; ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) AddBatch(copy); }), DispatcherPriority.Normal); }
+                        });
+                    }
+                    catch (Exception e) { err = e.Message; }
+                    if (stop.IsCancellationRequested) return;
+                    var dict = new Dictionary<string, FileEntry>(acc.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(acc.Count);
+                    foreach (var e in acc) if (!dict.ContainsKey(e.Name)) { dict[e.Name] = e; unique.Add(e); }
+                    try { unique.Sort(Sorter.For(sortKey, desc, foldersFirst)); } catch { }
+                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) DoneSorted(unique, dict, sortKey, desc, foldersFirst, err); }), DispatcherPriority.Normal);
+                }) { IsBackground = true, Name = "list phone" };
+                mt.Start();
+                return;
+            }
             if (Kind != "fs" && !IsSearch)
             {
                 // a zip (read only, System.IO.Compression) or the Recycle Bin (the shell's namespace): listed whole, no watcher
@@ -423,6 +455,36 @@ namespace HallowFiles
             }
             Fire();
             ApplyPending();
+            GitRefreshSoon();
+        }
+
+        // ---- 1.3: Git badges (git status, read only, off the UI thread; debounced after watcher changes)
+        public string GitRoot;
+        DispatcherTimer gitSoon; int gitGen; public int GitRuns; public string GitError;   // tests
+        public event Action GitUpdated;
+        public void GitRefreshSoon()
+        {
+            if (GitRoot == null || Kind != "fs" || IsSearch || Snap.On && GitStatus.FakeStatus == null) return;
+            if (gitSoon == null) { gitSoon = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(600) }; gitSoon.Tick += (s, e) => { gitSoon.Stop(); GitRefreshNow(); }; }
+            gitSoon.Stop(); gitSoon.Start();
+        }
+        public void GitRefreshNow()
+        {
+            var root = GitRoot; if (root == null) return;
+            var gen = ++gitGen; var folder = Path;
+            if (GitStatus.FakeStatus != null) { ApplyGit(GitStatus.FakeStatus(root, folder), null); return; }
+            var t = new Thread(() =>
+            {
+                string err; var map = GitStatus.Run(root, folder, 5000, out err);
+                ui.BeginInvoke(new Action(() => { if (gen == gitGen && cts != null) ApplyGit(map, err); }));
+            }) { IsBackground = true, Name = "git status", Priority = ThreadPriority.BelowNormal };
+            t.Start();
+        }
+        void ApplyGit(Dictionary<string, string> map, string err)
+        {
+            GitRuns++; GitError = err; if (map == null) return;
+            foreach (var e in all) { string b; e.SetGit(map.TryGetValue(e.Name, out b) ? b : null); }
+            var h = GitUpdated; if (h != null) h();
         }
         // a search: entries arrive from outside (Search.cs)
         public CancellationToken BeginExternal()
@@ -497,6 +559,7 @@ namespace HallowFiles
             var changes = new List<KeyValuePair<string, FileEntry>>();
             foreach (var n in names) changes.Add(new KeyValuePair<string, FileEntry>(n, DirLister.Stat(System.IO.Path.Combine(Path, n))));
             Apply(changes);
+            GitRefreshSoon();
         }
         // name -> what's there now (null = gone). Small batches change the view in place; big ones rebuild it.
         public void Apply(List<KeyValuePair<string, FileEntry>> changes)
@@ -542,6 +605,8 @@ namespace HallowFiles
             Stop();
             if (watcher != null) { try { watcher.EnableRaisingEvents = false; watcher.Dispose(); } catch { } watcher = null; }
             if (flush != null) flush.Stop();
+            if (gitSoon != null) gitSoon.Stop();
+            gitGen++;
         }
         // --snap / tests: made-up entries, no disk
         public void LoadFake(List<FileEntry> entries)

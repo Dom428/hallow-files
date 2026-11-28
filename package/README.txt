@@ -1,9 +1,21 @@
-HALLOW FILES 1.2 - a faster file manager for Windows 11
+HALLOW FILES 1.3 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.3
+- Phones and cameras: plug one in (unlocked, "File transfer") and it shows under PHONES AND CAMERAS in the sidebar. Browse it,
+  see its photos' thumbnails, and copy files to the PC (Copy to PC, F5 to the other pane, or drag out). If a file is already
+  there, Hallow asks: Replace, Skip or Keep both. Phones are read only here - copying TO a phone or deleting on it is not in 1.3.
+- Ctrl+K: a command box for everything - type a few letters ("nf" = New folder, "docs" = Documents), Enter runs it.
+- .7z, .rar, .tar and .gz files open like folders (read only) when 7-Zip is installed. Without 7-Zip they open with their own app.
+- Find duplicates (toolbar): identical files in this folder or on a drive, grouped, with "keep newest / oldest / the ones in
+  this folder". Extra copies go to the Recycle Bin only after you confirm. It runs quietly and pauses while you play a game.
+- Videos and music play in the preview pane and quick look - paused and muted until you press play / unmute.
+- Workspaces: save your open tabs (both panes) with the + next to WORKSPACES in the sidebar, and get them back in one click.
+- Git column: in folders inside a Git repository (with Git installed) a column shows M / A / ?? badges for changed files.
 
 NEW IN 1.2
 - Colour tags: right-click > Tags. They stay on a file when it's renamed or moved on the same drive (also in Explorer).
@@ -42,7 +54,7 @@ NEW IN 1.1
 KEYS (like Explorer)
   F2 rename (several selected: bulk rename)   Ctrl+Shift+N new folder   Alt+Enter properties   Ctrl+C / X / V
   Delete / Shift+Delete   Enter open   Backspace up   Alt+Left / Right back / forward   Ctrl+L address bar
-  Ctrl+E or Ctrl+F filter / search   Ctrl+T / Ctrl+W tabs   Ctrl+N new window   F4 dual pane   Alt+P preview   Ctrl+Z undo
+  Ctrl+E or Ctrl+F filter / search   Ctrl+T / Ctrl+W tabs   Ctrl+N new window   F4 dual pane   Alt+P preview   Ctrl+Z undo   Ctrl+K commands
   Space quick look
 
 OPEN FOLDERS WITH HALLOW FILES (optional)

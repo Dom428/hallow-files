@@ -37,6 +37,7 @@ namespace HallowFiles.Tests
         {
             if (args.Contains("--quick")) BigCount = 20000;
             if (args.Length == 2 && args[0] == "--bench") return Bench(args[1]);
+            if (args.Contains("--probe-mtp")) return ProbeMtp();
             Dir = Path.Combine(Path.GetTempPath(), "HallowFilesTest" + Process.GetCurrentProcess().Id);
             Environment.SetEnvironmentVariable("HALLOW_FILES_TESTDIR", Dir);
             Environment.SetEnvironmentVariable("HALLOW_SYSTEM_LIGHT", "0");
@@ -69,6 +70,7 @@ namespace HallowFiles.Tests
                 RecycleBinView();
                 Polish();
                 New12();   // tests\FilesTests12.cs (1.2)
+                New13();   // testsFilesTests13.cs (1.3)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

@@ -44,7 +44,7 @@ namespace HallowFiles
                 armed = false; collapse = false;
                 var items = p.Selected; if (items.Count == 0) return;
                 if (p.Kind == "recycle") return;
-                if (p.Kind == "zip") { var tmp = items.Where(x => !x.IsDir && x.Size < 256L * 1024 * 1024).Select(x => { try { return ZipBrowse.ToTemp(x); } catch { return null; } }).Where(x => x != null).ToList(); if (tmp.Count > 0) Out(list, tmp); return; }
+                if (p.Kind == "zip" || p.Kind == "mtp") { var tmp = items.Where(x => !x.IsDir && x.Size < 256L * 1024 * 1024).Select(x => { try { return ZipBrowse.ToTemp(x); } catch { return null; } }).Where(x => x != null).ToList(); if (tmp.Count > 0) Out(list, tmp); return; }
                 Out(list, items.Select(x => x.FullPath).ToList());
             };
             list.DragEnter += (s, e) => Over(p, list, e);
@@ -229,7 +229,7 @@ namespace HallowFiles
             this.w = w; this.c = c;
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto; HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
             Content = sp; Rebuild();
-            Action re = () => Rebuild(); c.TagCountsChanged += re; Unloaded += (s, e) => c.TagCountsChanged -= re;   // 1.2: the TAGS counts
+            Action re = () => Rebuild(); c.TagCountsChanged += re; c.WorkspacesChanged += re; Unloaded += (s, e) => { c.TagCountsChanged -= re; c.WorkspacesChanged -= re; };   // 1.2: the TAGS counts; 1.3: WORKSPACES
         }
         public void Rebuild()
         {
@@ -240,7 +240,7 @@ namespace HallowFiles
             {
                 if (p.Group != group && p.Group != "home" && p.Group != "folders")
                 {
-                    var h = Ui.Label(p.Group == "drives" ? "DRIVES" : "NETWORK"); h.Margin = new Thickness(10, 14, 0, 6); sp.Children.Add(h);
+                    var h = Ui.Label(p.Group == "drives" ? "DRIVES" : p.Group == "devices" ? "PHONES AND CAMERAS" : "NETWORK"); h.Margin = new Thickness(10, 14, 0, 6); sp.Children.Add(h);
                 }
                 if (p.Group == "folders" && group == "home") sp.Children.Add(new Border { Height = 1, Background = Ui.Res("Line"), Margin = new Thickness(8, 6, 8, 6) });
                 group = p.Group;
@@ -249,6 +249,35 @@ namespace HallowFiles
             if (!Snap.On) Places.FillSpace(places, () => Dispatcher.BeginInvoke(new Action(UpdateBars)));
             UpdateBars();
             AddTags();
+            AddWorkspaces();
+        }
+        // 1.3: saved sets of tabs - a click opens one in this window; right-click updates or deletes it
+        void AddWorkspaces()
+        {
+            var head = new DockPanel { Margin = new Thickness(10, 14, 4, 6) };
+            var add = new Button { Style = Ui.St("Flat"), Padding = new Thickness(5, 2, 5, 2), Content = Icons.Make("plus", 10, Ui.Res("Muted")), ToolTip = "Save these tabs (both panes) as a workspace" };
+            add.Click += (s, e) => w.SaveWorkspaceAsk();
+            DockPanel.SetDock(add, Dock.Right); head.Children.Add(add);
+            var lbl = Ui.Label("WORKSPACES"); lbl.Margin = new Thickness(0); lbl.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(lbl);
+            sp.Children.Add(head);
+            if (c.S.Workspaces.Count == 0) { var hint = Ui.Small("Save your open tabs with + and get them back in one click (or Ctrl+K)."); hint.Margin = new Thickness(10, 0, 8, 4); sp.Children.Add(hint); return; }
+            foreach (var ws in c.S.Workspaces.ToList())
+            {
+                var name = ws.Name;
+                var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open \"" + name + "\" - " + Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? " in two panes" : "") + "\nRight-click: update or delete" };
+                var d = new DockPanel();
+                var n = new TextBlock { Text = ws.TabCount.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
+                var ic = Icons.Make("briefcase", 13, Accent.Brush); ic.Margin = new Thickness(0, 1, 11, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
+                d.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+                b.Child = d;
+                b.MouseEnter += (s, e) => b.Background = Ui.Res("HoverBg"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+                b.MouseLeftButtonUp += (s, e) => w.OpenWorkspace(name);
+                var menu = new ContextMenu();
+                var up = new MenuItem { Header = "Update with the open tabs", Icon = Icons.Make("floppy-disk", 12, Ui.Res("Muted")) }; up.Click += (s, e) => { c.SaveWorkspace(name, w); c.Flash("briefcase", "Workspace \"" + name + "\" updated.", 2); };
+                var del = new MenuItem { Header = "Delete workspace", Icon = Icons.Make("xmark", 12, Ui.Res("Muted")) }; del.Click += (s, e) => c.DeleteWorkspace(name);
+                menu.Items.Add(up); menu.Items.Add(del); b.ContextMenu = menu;
+                sp.Children.Add(b);
+            }
         }
         // 1.2: the colour tags in use, with how many items have each; a click shows them (where they all are)
         void AddTags()
@@ -272,10 +301,10 @@ namespace HallowFiles
         readonly Dictionary<Place, StackPanel> barHosts = new Dictionary<Place, StackPanel>();
         Border Row(Place p)
         {
-            bool bin = RecycleBin.Is(p.Path);
-            var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin, ToolTip = bin ? "Recycle Bin: restore or empty" : p.Path ?? "Home: pinned and recent folders, drives" };
+            bool bin = RecycleBin.Is(p.Path), dev = MtpPath.Is(p.Path);
+            var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin && !dev, ToolTip = bin ? "Recycle Bin: restore or empty" : dev ? p.Name + " - browse it and copy files to the PC (read only)" : p.Path ?? "Home: pinned and recent folders, drives" };
             var d = new DockPanel();
-            var ic = Icons.Make(p.Icon, 14, p.Group == "folders" || p.Group == "home" ? Accent.Brush : Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+            var ic = Icons.Make(p.Icon, 14, p.Group == "folders" || p.Group == "home" || p.Group == "devices" ? Accent.Brush : Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); ic.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             var t = new StackPanel();
             t.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -286,8 +315,8 @@ namespace HallowFiles
             b.MouseLeftButtonUp += (s, e) => { var pane = w.ActivePane; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) pane.NewTab(p.Path, true); else pane.Navigate(p.Path); };
             b.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) w.ActivePane.NewTab(p.Path, true); };
             b.MouseRightButtonUp += (s, e) => { if (p.Path != null && Directory.Exists(p.Path)) w.ShowItemMenu(Path.GetDirectoryName(p.Path.TrimEnd('\\')) ?? p.Path, new List<string> { p.Path }); e.Handled = true; };
-            b.DragOver += (s, e) => { e.Effects = p.Path == null ? DragDropEffects.None : Drag.Effect(e.Data, p.Path, e.KeyStates, e.AllowedEffects); e.Handled = true; };
-            b.Drop += (s, e) => { if (p.Path != null) Drag.DropOn(w.ActivePane, p.Path, e); };
+            b.DragOver += (s, e) => { e.Effects = p.Path == null || dev || bin ? DragDropEffects.None : Drag.Effect(e.Data, p.Path, e.KeyStates, e.AllowedEffects); e.Handled = true; };
+            b.Drop += (s, e) => { if (p.Path != null && !dev && !bin) Drag.DropOn(w.ActivePane, p.Path, e); };
             rows.Add(new KeyValuePair<Border, string>(b, p.Path));
             return b;
         }
@@ -365,7 +394,8 @@ namespace HallowFiles
             DockPanel.SetDock(stop, Dock.Right); top.Children.Add(stop);
             top.Children.Add(new TextBlock { Text = j.Title ?? "Size of " + j.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(top);
-            sp.Children.Add(new TextBlock { Text = Fmt.Size(j.Bytes) + (j.Title != null ? " so far" : " so far - adding up every folder inside"), Foreground = Ui.Res("Muted"), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) });
+            if (j.Total > 0) sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Maximum = 1, Value = Math.Min(1, (double)j.Bytes / j.Total), Margin = new Thickness(0, 6, 0, 0) });
+            sp.Children.Add(new TextBlock { Text = j.Total > 0 ? Fmt.Size(j.Bytes) + " of " + Fmt.Size(j.Total) : Fmt.Size(j.Bytes) + (j.Title != null ? " so far" : " so far - adding up every folder inside"), Foreground = Ui.Res("Muted"), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0) });
             return sp;
         }
         UIElement DoneRow(Operation op)
@@ -383,7 +413,7 @@ namespace HallowFiles
     // one "Calculate folder size" for the progress panel
     public class SizeJob
     {
-        public string Name, Title; public volatile bool Cancelled; public long Bytes; public System.Threading.CancellationTokenSource Cts = new System.Threading.CancellationTokenSource();
+        public string Name, Title; public volatile bool Cancelled; public long Bytes, Total; public System.Threading.CancellationTokenSource Cts = new System.Threading.CancellationTokenSource();   // Total: 1.3 - when known
         public void Cancel() { Cancelled = true; Cts.Cancel(); }
     }
 }
