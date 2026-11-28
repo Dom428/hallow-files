@@ -13,7 +13,13 @@ using System.Windows.Interop;
 
 namespace HallowFiles
 {
-    public class MenuAction { public string Label; public Action Run; public bool Separator; public MenuAction(string label, Action run) { Label = label; Run = run; } public static MenuAction Sep() { return new MenuAction(null, null) { Separator = true }; } }
+    public class MenuAction
+    {
+        public string Label; public Action Run; public bool Separator;
+        public List<MenuAction> Children; public bool Checked;   // 1.2: a submenu (Tags), check marks
+        public MenuAction(string label, Action run) { Label = label; Run = run; }
+        public static MenuAction Sep() { return new MenuAction(null, null) { Separator = true }; }
+    }
 
     public static class ShellMenu
     {
@@ -93,11 +99,25 @@ namespace HallowFiles
                     foreach (var kv in found) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING, new UIntPtr(kv.Key), kv.Value);
                     if (found.Count > 0 && extra.Count > 0) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
                 }
+                var flat = new List<MenuAction>();   // command id - HallowBase -> the item (submenu entries too)
                 for (int i = 0; i < extra.Count; i++)
                 {
-                    if (extra[i].Separator) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
-                    else if (extra[i].Run == null) Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING | 0x1 /* MF_GRAYED */, new UIntPtr(HallowBase + (uint)i), extra[i].Label);
-                    else Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING, new UIntPtr(HallowBase + (uint)i), extra[i].Label);
+                    var a = extra[i];
+                    if (a.Separator) { Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null); continue; }
+                    if (a.Children != null)
+                    {
+                        var sub = Native.CreatePopupMenu(); uint sp = 0;
+                        foreach (var ch in a.Children)
+                        {
+                            if (ch.Separator) { Native.InsertMenu(sub, sp++, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null); continue; }
+                            Native.InsertMenu(sub, sp++, Native.MF_BYPOSITION | Native.MF_STRING | (ch.Checked ? 0x8u /* MF_CHECKED */ : 0u) | (ch.Run == null ? 0x1u : 0u), new UIntPtr(HallowBase + (uint)flat.Count), ch.Label);
+                            flat.Add(ch);
+                        }
+                        Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING | 0x10 /* MF_POPUP */, new UIntPtr((ulong)sub.ToInt64()), a.Label);
+                        continue;
+                    }
+                    Native.InsertMenu(h, pos++, Native.MF_BYPOSITION | Native.MF_STRING | (a.Checked ? 0x8u : 0u) | (a.Run == null ? 0x1u /* MF_GRAYED */ : 0u), new UIntPtr(HallowBase + (uint)flat.Count), a.Label);
+                    flat.Add(a);
                 }
                 if (cm != null && extra.Count > 0 && Native.GetMenuItemCount(h) > pos) Native.InsertMenu(h, pos, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
                 Native.POINT pt; Native.GetCursorPos(out pt);
@@ -106,7 +126,7 @@ namespace HallowFiles
                 try { cmd = Native.TrackPopupMenuEx(h, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON, pt.X, pt.Y, hwnd, IntPtr.Zero); }
                 finally { if (src != null) src.RemoveHook(hook); }
                 if (cmd <= 0) return;
-                if (cmd >= HallowBase) { var a = extra[cmd - (int)HallowBase]; if (a.Run != null) a.Run(); return; }
+                if (cmd >= HallowBase) { int k = cmd - (int)HallowBase; if (k < flat.Count && flat[k].Run != null) flat[k].Run(); return; }
                 if (cm == null) return;
                 var verb = Verb(cm, (uint)cmd - First);
                 if (verb != null && onVerb != null && onVerb(verb.ToLowerInvariant())) return;

@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.1";
+        public const string Version = "1.2";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -130,6 +130,13 @@ namespace HallowFiles
             Ops = new Operations(engine ?? (snap ? (IFileOpEngine)new FakeFileOps() : new ShellFileOps()), ui);
             Ops.Changed += () => WriteStatus(false);
             IconCache.Init(ui); PropCache.Init(ui);
+            // 1.2: colour tags (tags.json, by file ID) - they follow Hallow's own renames / moves at once, others' at the next look
+            Tags = new TagStore(snap ? null : Path.Combine(Paths.Dir, "tags.json"));
+            if (!snap) Tags.Load();
+            FileEntry.TagLookup = Tags.For;
+            Searcher.TagSource = (tag, root) => Tags.Tagged(tag, root);
+            Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
+            Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
         }
         DispatcherTimer settingsSoon;
         public void SaveSettingsSoon()
@@ -324,6 +331,51 @@ namespace HallowFiles
                 }));
             }) { IsBackground = true, Name = "zip compress" }.Start();
         }
+        // ================================================================ 1.2: tags, resize / convert, Hallow Notes
+        public readonly TagStore Tags;
+        public event Action TagCountsChanged;
+        void TagsChanged(List<string> paths)
+        {
+            var set = new HashSet<string>(paths.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+            foreach (var w in Windows) foreach (var p in w.Panes) foreach (var t in p.Tabs) if (t.Model != null) foreach (var e in t.Model.All) if (set.Contains(e.FullPath.TrimEnd('\\'))) e.Raise("TagBrushes");
+            var h = TagCountsChanged; if (h != null) h();
+            WriteStatus(false);
+        }
+        public string SetTag(IList<string> paths, string tag, bool on) { var err = Tags.Set(paths, tag, on); if (err != null) Flash("tag", err, 3); return err; }
+        // after changes made elsewhere: tags whose files moved are found by their ID (worker thread)
+        public void ResolveTagsSoon() { if (SnapMode || Tags.Count == 0) return; new Thread(() => { try { Tags.Resolve(); } catch { } }) { IsBackground = true, Name = "tags", Priority = ThreadPriority.BelowNormal }.Start(); }
+        // pictures -> staging\<folder>\... (made on an STA thread) -> one IFileOperation copy of that folder into dest
+        public void ResizeImages(List<string> sources, string dest, ResizeOptions o, IntPtr owner, Action<OpResult, int> done)
+        {
+            if (SnapMode || sources.Count == 0) return;
+            var job = BackgroundJob("Making " + Fmt.Count(sources.Count, "picture")); var stop = job.Cts.Token;
+            var t = new Thread(() =>
+            {
+                string stage = null, err = null, folder = null; int failed = 0; List<string> made = null;
+                try { stage = TempArea.New("stage"); folder = Path.Combine(stage, o.Folder); made = ImageBatch.Run(sources, folder, o, stop, n => job.Bytes = n, out failed); }
+                catch (Exception x) { err = x.Message; }
+                ui.BeginInvoke(new Action(() =>
+                {
+                    EndJob(job);
+                    if (job.Cancelled || err != null || made == null || made.Count == 0)
+                    {
+                        TempArea.Remove(stage);
+                        if (!job.Cancelled) Flash("triangle-exclamation", err != null ? "Couldn't make the pictures: " + err : "None of those could be read as pictures.", 4);
+                        if (done != null) done(new OpResult { Error = err ?? "nothing", Cancelled = job.Cancelled, Hr = -1 }, failed);
+                        return;
+                    }
+                    Ops.Start(new OpRequest { Kind = OpKind.Copy, Sources = new List<string> { folder }, DestFolder = dest, Owner = owner, Title = "Adding " + Fmt.Count(made.Count, "picture") + " to " + o.Folder }, r =>
+                    {
+                        new Thread(() => TempArea.Remove(stage)) { IsBackground = true }.Start();
+                        if (r.Ok) Flash("image", Fmt.Count(made.Count, "picture") + " in " + o.Folder + (failed > 0 ? " (" + failed + " couldn't be read)" : "") + ".", 3);
+                        if (done != null) done(r, failed);
+                    });
+                }));
+            }) { IsBackground = true, Name = "resize" };
+            t.SetApartmentState(ApartmentState.STA); t.Start();
+        }
+        public void OpenInNotes(string file) { var err = HallowNotes.Open(file); if (err != null && !Paths.TestMode) Flash("note-sticky", err, 3); }
+
         public void CalculateSize(FileEntry e, string folder)
         {
             var path = e != null ? e.FullPath : folder; if (path == null || SnapMode) return;
@@ -483,7 +535,7 @@ namespace HallowFiles
                 { "app", "Files" }, { "version", Program.Version }, { "updated", Family.Time(DateTime.Now) }, { "running", !exiting },
                 { "windows", Windows.Count }, { "tabs", tabs }, { "dualPane", Windows.Count(w => w.Dual) }, { "previewOpen", Windows.Count(w => w.PreviewOn) },
                 { "operationsRunning", Ops.RunningCount }, { "operationsDone", Ops.Completed }, { "itemsDone", Ops.ItemsDoneTotal }, { "undoSteps", Ops.Undo.Count },
-                { "sizeJobs", Jobs.Count }, { "defaultFileManager", fm }, { "findIndex", FindIndex.Exists(Paths.FindIndex) },
+                { "sizeJobs", Jobs.Count }, { "defaultFileManager", fm }, { "findIndex", FindIndex.Exists(Paths.FindIndex) }, { "taggedItems", Tags.Count },
                 { "look", Look.IsLight ? "light" : "dark" }, { "lastCrash", Crash.Last().HasValue ? Family.Time(Crash.Last().Value) : null } });
         }
         public void WriteStatus(bool force)

@@ -98,6 +98,10 @@ namespace HallowFiles
         public void ShareKnown(double s) { Share = s; Raise("ShareText"); Raise("SharePct"); }
         public void RenameTo(string name) { Name = name; ext = null; typeText = null; icon = null; thumb = null; Raise("DisplayName"); Raise("TypeText"); Raise("Icon"); Raise("Thumb"); }
         public override string ToString() { return Name; }
+        // 1.2: colour tags (null = none; looked up by path in the tag store, which follows the file's ID)
+        public static Func<string, List<string>> TagLookup;
+        public List<string> TagNames { get { if (Virtual || TagLookup == null) return null; var t = TagLookup(FullPath); return t == null || t.Count == 0 ? null : t; } }
+        public List<Brush> TagBrushes { get { var t = TagNames; return t == null ? null : t.Select(x => (Brush)TagColors.Brush(x)).ToList(); } }
     }
 
     public static class Fmt
@@ -303,7 +307,7 @@ namespace HallowFiles
         List<FileEntry> all = new List<FileEntry>();
         Dictionary<string, FileEntry> byName = new Dictionary<string, FileEntry>(StringComparer.OrdinalIgnoreCase);
         public string Sort = "name"; public bool Desc; public bool ShowHidden; public bool SpaceMode;
-        string filter = ""; Regex filterRx;
+        string filter = ""; Regex filterRx; string filterTag;
         public bool Loading { get; private set; }
         public string Error { get; private set; }
         public double FirstBatchMs = -1, FullMs = -1;     // the last load (tests and the status line)
@@ -337,13 +341,14 @@ namespace HallowFiles
         {
             if (!Visible(e)) return false;
             if (filter.Length == 0) return true;
+            if (filterTag != null) { var t = e.TagNames; return t != null && t.Contains(filterTag); }   // 1.2: "tag:red"
             if (filterRx != null) return filterRx.IsMatch(e.Name);
             return e.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
         }
         void SetFilter(string f)
         {
             f = (f ?? "").Trim(); if (f == filter) return;
-            filter = f;
+            filter = f; filterTag = TagStore.TagOfQuery(f);
             filterRx = f.IndexOfAny(new[] { '*', '?' }) >= 0 ? new Regex("^" + Regex.Escape(f).Replace("\\*", ".*").Replace("\\?", ".") + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) : null;
             Rebuild();
         }

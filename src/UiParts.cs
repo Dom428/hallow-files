@@ -229,6 +229,7 @@ namespace HallowFiles
             this.w = w; this.c = c;
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto; HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
             Content = sp; Rebuild();
+            Action re = () => Rebuild(); c.TagCountsChanged += re; Unloaded += (s, e) => c.TagCountsChanged -= re;   // 1.2: the TAGS counts
         }
         public void Rebuild()
         {
@@ -247,6 +248,26 @@ namespace HallowFiles
             }
             if (!Snap.On) Places.FillSpace(places, () => Dispatcher.BeginInvoke(new Action(UpdateBars)));
             UpdateBars();
+            AddTags();
+        }
+        // 1.2: the colour tags in use, with how many items have each; a click shows them (where they all are)
+        void AddTags()
+        {
+            var counts = c.Tags.Counts().Where(kv => kv.Value > 0).ToList(); if (counts.Count == 0) return;
+            var h = Ui.Label("TAGS"); h.Margin = new Thickness(10, 14, 0, 6); sp.Children.Add(h);
+            foreach (var kv in counts)
+            {
+                var tag = kv.Key;
+                var b = new Border { Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Show everything tagged " + TagColors.Name(tag) };
+                var d = new DockPanel();
+                var n = new TextBlock { Text = kv.Value.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
+                var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = TagColors.Brush(tag), Margin = new Thickness(2, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(dot, Dock.Left); d.Children.Add(dot);
+                d.Children.Add(new TextBlock { Text = TagColors.Name(tag) });
+                b.Child = d;
+                b.MouseEnter += (s, e) => b.Background = Ui.Res("HoverBg"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+                b.MouseLeftButtonUp += (s, e) => w.ShowTag(tag);
+                sp.Children.Add(b);
+            }
         }
         readonly Dictionary<Place, StackPanel> barHosts = new Dictionary<Place, StackPanel>();
         Border Row(Place p)

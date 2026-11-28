@@ -43,9 +43,13 @@ namespace HallowFiles
         static DataTemplate T(string body) { return (DataTemplate)XamlReader.Parse("<DataTemplate " + Ns + "><DataTemplate.Resources><BooleanToVisibilityConverter x:Key=\"Vis\"/></DataTemplate.Resources>" + body + "</DataTemplate>"); }
         const string Edit = "<TextBox Tag=\"rename\" Visibility=\"{Binding IsEditing, Converter={StaticResource Vis}}\" Text=\"{Binding EditText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\" " +
             "Background=\"{DynamicResource Panel}\" Foreground=\"{DynamicResource Text}\" BorderBrush=\"{DynamicResource SelLine}\" BorderThickness=\"1\" Padding=\"2,1\" CaretBrush=\"{DynamicResource Text}\"/>";
+        // 1.2: the colour tags as dots
+        const string Dots = "<ItemsControl ItemsSource=\"{Binding TagBrushes}\" Focusable=\"False\" IsHitTestVisible=\"False\" {0}><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation=\"Horizontal\"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>" +
+            "<ItemsControl.ItemTemplate><DataTemplate><Ellipse Width=\"9\" Height=\"9\" Margin=\"0,0,3,0\" Fill=\"{Binding}\" Stroke=\"{DynamicResource Panel}\" StrokeThickness=\"1\"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>";
         public static DataTemplate NameCell()
         {
             return T("<DockPanel Opacity=\"{Binding Opacity}\" Margin=\"4,0,0,0\"><Image Source=\"{Binding Icon}\" Width=\"16\" Height=\"16\" Margin=\"0,0,8,0\" DockPanel.Dock=\"Left\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
+                Dots.Replace("{0}", "DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\"") +
                 "<Grid><TextBlock Text=\"{Binding DisplayName}\" TextTrimming=\"CharacterEllipsis\" VerticalAlignment=\"Center\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></DockPanel>");
         }
         public static DataTemplate TextCell(string prop, bool muted, bool right)
@@ -65,7 +69,8 @@ namespace HallowFiles
         {
             return T("<StackPanel Width=\"116\" Opacity=\"{Binding Opacity}\" Margin=\"0,10,0,4\" ToolTip=\"{Binding Tip}\" ToolTipService.InitialShowDelay=\"900\">" +
                 "<Grid Width=\"76\" Height=\"76\" HorizontalAlignment=\"Center\"><Image Source=\"{Binding Thumb}\" Width=\"76\" Height=\"76\" Stretch=\"Uniform\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
-                "<Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"14\" Height=\"14\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Bottom\" Margin=\"0,0,-4,-2\" ToolTip=\"{Binding StatusText}\"/></Grid>" +
+                "<Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"14\" Height=\"14\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Bottom\" Margin=\"0,0,-4,-2\" ToolTip=\"{Binding StatusText}\"/>" +
+                Dots.Replace("{0}", "HorizontalAlignment=\"Left\" VerticalAlignment=\"Bottom\" Margin=\"-2,0,0,-2\"") + "</Grid>" +
                 "<Grid Margin=\"4,6,4,0\"><TextBlock Text=\"{Binding DisplayName}\" TextWrapping=\"Wrap\" TextTrimming=\"CharacterEllipsis\" MaxHeight=\"34\" TextAlignment=\"Center\" FontSize=\"12\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></StackPanel>");
         }
     }
@@ -593,6 +598,7 @@ namespace HallowFiles
             var d = Path.GetDirectoryName(t); return string.IsNullOrEmpty(d) ? null : d;
         }
         public void Refresh() { if (Active == null) return; if (Active.Loc.IsHome) { ShowHome(); return; } var keep = SelectedNames(); if (Active.Model != null) { Active.Model.Dispose(); Active.Model = null; } LoadTab(Active, true); SelectWhenThere(keep, null); }
+        public void SearchAt(string root, string q) { if (root == null || Active == null) return; NavigateTo(new Loc(root, q), true); }
         public void Search(string q)
         {
             if (Active == null || Active.Loc.Path == null || string.IsNullOrWhiteSpace(q)) return;

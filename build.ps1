@@ -3,7 +3,8 @@
 #   .\build.ps1 -Tests   also tests\FilesTests.exe (listing speed on a generated 100,000-file folder, natural sort, the watcher,
 #                        tabs / session, dual-pane copy / move through IFileOperation, bulk rename + undo, folder sizes + cancel,
 #                        the Hallow Find index reader, the shell context menu, "default file manager" on a FAKE registry,
-#                        pipe / status contents). Every file the tests touch is inside a generated temp folder.
+#                        pipe / status contents; 1.2: tags by file ID, folder compare + copy newer, resize / convert, the
+#                        Hallow Notes entry). Every file the tests touch is inside a generated temp folder.
 param([switch]$Tests)
 $ErrorActionPreference = 'Stop'
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"

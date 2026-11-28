@@ -10,6 +10,30 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.2
+
+- **Colour tags** on files and folders: right-click > **Tags** > Red, Orange, Yellow, Green, Blue, Purple, Grey (several per
+  item; "Remove all tags"). Shown as dots after the name (details) or on the thumbnail (icons). Kept in
+  `%APPDATA%\HallowFiles\tags.json` - **nothing is written to the files** (no alternate data streams) - keyed by the item's
+  **file ID** (`FILE_ID_INFO`: volume serial + 128-bit ID), so a tag **survives renames and moves on the same drive**: Hallow's
+  own renames / moves update it at once; changes made in Explorer or other apps are found again by ID (`OpenFileById` +
+  `GetFinalPathNameByHandle`) when you open the tags. A deleted file loses its tags; a drive that isn't plugged in keeps them.
+  **Filter by tag**: type `tag:red` in the filter box (this folder), press Enter for subfolders too, or click a colour under
+  **TAGS** in the sidebar (with counts) to see everything with that tag.
+- **Compare folders** (toolbar button, in dual pane): the folders in the two panes by **name, size and date** (times within 2 s count
+  as equal - FAT / exFAT / NAS), with every subfolder (on by default) and optionally **the contents** (SHA-256 of files that look the
+  same). A list of what differs - newer on the left / right, only on one side, different - with **"Copy newer to the right"** /
+  **"Copy newer to the left"**: one-way, copies what's missing or newer on the other side through the same `IFileOperation` copy as
+  everything else (Windows' own "Replace or skip" before replacing; undo as usual). **Nothing is ever deleted** on either side.
+- **Resize or convert pictures** (right-click a selection of pictures): WIC through WPF's codecs - long side 640 / 1280 / 1920 /
+  2560 / 3840 px or 25 / 50 / 75 %, **never bigger**; keep the format or JPG (quality) / PNG / BMP / TIFF / GIF; EXIF rotation
+  applied. Made in a staging folder (the originals are only read), then the new **"Resized"** subfolder (your name) is copied next
+  to them with `IFileOperation`. Pictures that can't be read are counted, not fatal.
+- **Open in Hallow Notes** in the right-click menu for text / Markdown files - **only when Hallow Notes is installed**
+  (`%LOCALAPPDATA%\Programs\Hallow Notes\HallowNotes.exe`); it just starts Hallow Notes with the file.
+- Fix: trimming the remembered folder views to 500 could keep the wrong folder when two were remembered in the same clock tick
+  (it made a 1.1 test flaky).
+
 ## What's new in 1.1
 
 - **Zips as folders** (read only, `System.IO.Compression`): Enter on a `.zip` browses it like a folder - subfolders,
@@ -262,9 +286,21 @@ tests this is only ever exercised against a fake registry.
 - **Opening .lnk shortcuts** to folders navigates inside Hallow Files; other links open with Windows as usual.
 - **"Open in Hallow Find"** scopes the search to the folder only with Hallow Find 1.1 or newer (`--in`); older versions just open,
   with a hint to add `in:<folder>` (Hallow Find deliberately takes no file names over its pipe - see below).
+- **Tags (1.2)** follow a file by its ID on the same volume. Copying a file (or moving it to another drive) makes a new file
+  without tags; some programs save by writing a new file and deleting the old one, which also drops the tag. Renames done in
+  other apps are picked up when you open the tags (sidebar) or Hallow renames something, not instantly. FAT / exFAT drives give
+  IDs that can change. Tags don't show in Explorer or other apps, and a tag view covers the folder the tagged items share (one
+  drive at a time when they're spread over several).
+- **Compare (1.2)** is by name, size and date (contents only when asked); it doesn't detect renames or moves, never deletes
+  "extra" files, and lists up to 200,000 items. "Copy newer" replaces older files only after Windows' own "Replace or skip".
+- **Resize (1.2)** writes only what Windows has encoders for (JPG, PNG, BMP, TIFF, GIF - not WebP / HEIC / AVIF), keeps the first
+  frame of animated GIFs, and doesn't copy camera / GPS metadata or colour profiles.
 - Not code-signed (like the rest of the family): SmartScreen may warn on first start.
 
 ## Privacy and safety
+
+- **tags.json** (1.2) holds each tagged item's path, file ID and colours, on this PC only; `status.json` has only a count
+  (`taggedItems`).
 
 - Nothing leaves this PC. `status.json` and the pipe carry **counts only** (windows, tabs, dual-pane windows, operations
   running / done, undo steps, whether Hallow Find's index exists, whether it opens folders) - never a file name, folder or
@@ -279,7 +315,9 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 168 checks - see the top of `tests\FilesTests.cs` and
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 221 checks (1.2: `tests\FilesTests12.cs` - tags by file ID
+  with renames / moves in and outside Hallow, the `tag:` filter and search, compare + copy newer through the real `IFileOperation`,
+  resize / convert through staging, the Hallow Notes entry with a made-up exe, the new right-click entries) - see the top of `tests\FilesTests.cs` and
   `tests\FilesTests11.cs` (1.1: zip browse / extract / compress / zip slip in the test folder, cloud attribute mapping,
   Dimensions / Duration of a generated PNG and WAV and that only drawn rows are read, view memory and the column chooser, quick
   look navigation, the Recycle Bin view on a fake bin, `--in` arguments and the version check). Rules: every file the tests
@@ -288,7 +326,8 @@ tests this is only ever exercised against a fake registry.
   Recycle Bin view always gets a fake bin) and never show a Windows dialog (`FOF_NO_UI`) or a notice; the registry is a fake;
   shell menu verbs are never invoked; the clipboard is never touched; cleanup deletes file by file.
   `FilesTests.exe --bench <folder>` times a real folder read-only (counts and times only).
-- `HallowFiles.exe --snap <folder>`: every view in dark and light at 1280 and 900 px from made-up folders (generated pictures
+- `HallowFiles.exe --snap <folder>`: every view in dark and light at 1280 and 900 px from made-up folders (1.2 adds tags in details
+  and icons view with the sidebar's TAGS, the compare window and the resize dialog; generated pictures
   as thumbnails) - details, icons, dual pane, preview (text, image), progress panel, Home, bulk rename, Settings (general,
   "Open folders with Hallow Files"); 1.1 adds a zip browsed as a folder, the cloud Status column, the Dimensions / Duration
   columns, quick look (picture, text) and the Recycle Bin view.

@@ -29,7 +29,7 @@ namespace HallowFiles
         readonly ColumnDefinition sideCol, previewCol, previewSplitCol;
         public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick;
         ToggleButton dualBtn, previewBtn, sizeBtn, spaceBtn, iconsBtn;
-        Button undoBtn;
+        Button undoBtn, compareBtn;
         public bool ClosingForQuit;
 
         public MainWindow(Controller c, WindowState ws)
@@ -145,8 +145,9 @@ namespace HallowFiles
             spaceBtn = tg("chart-pie", "What's using space here - biggest first, with each item's share", () => { ActivePane.ToggleSpace(); UpdateToolbar(); });
             previewBtn = tg("eye", "Preview pane (Alt+P)", TogglePreview);
             dualBtn = tg("table-columns", "Dual pane (F4) - F5 copies and F6 moves to the other side", () => ToggleDual());
+            compareBtn = b("arrow-right-arrow-left", "Compare the two folders (dual pane) - by name, size and date; copy what's newer to the other side", () => CompareFolders());
             undoBtn = b("rotate-left", "Undo (Ctrl+Z)", Undo);
-            foreach (var x in new UIElement[] { sizeBtn, spaceBtn, previewBtn, dualBtn, sep(), undoBtn, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
+            foreach (var x in new UIElement[] { sizeBtn, spaceBtn, previewBtn, dualBtn, compareBtn, sep(), undoBtn, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
             DockPanel.SetDock(rightSp, Dock.Right); bar.Children.Add(rightSp);
             return line;
         }
@@ -154,6 +155,7 @@ namespace HallowFiles
         {
             if (dualBtn == null) return;
             dualBtn.IsChecked = Dual; previewBtn.IsChecked = PreviewOn; sizeBtn.IsChecked = c.S.SizeColumn;
+            if (compareBtn != null) compareBtn.IsEnabled = Dual;
             spaceBtn.IsChecked = ActivePane != null && ActivePane.Active != null && ActivePane.Active.SpaceMode;
             iconsBtn.IsChecked = ActivePane != null && ActivePane.Active != null && ActivePane.Active.View == "icons";
             undoBtn.IsEnabled = c.Ops.Undo.Count > 0; undoBtn.ToolTip = c.Ops.UndoLabel != null ? c.Ops.UndoLabel + " (Ctrl+Z)" : "Nothing to undo";
@@ -436,8 +438,59 @@ namespace HallowFiles
                 extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with Windows' zip handler" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
             }
             if (p.Active.Loc.Query == null) extra.Add(new MenuAction("Compress to .zip", CompressSelected));
+            extra.AddRange(V12Items(p, sel));
             Func<string, bool> promote = sel.Any(e => e.Cloud != CloudState.None) ? (Func<string, bool>)CloudStatus.IsCloudVerb : null;
             ShellMenu.Show(this, itemFolder, paths, extra, verb => HandleVerb(p, verb, sel), promote);
+        }
+        // 1.2: Tags (a submenu of colours), Resize or convert pictures, Open in Hallow Notes (only when it's installed)
+        public List<MenuAction> V12Items(Pane p, List<FileEntry> sel)
+        {
+            var l = new List<MenuAction>();
+            var paths = sel.Where(e => !e.Virtual).Select(e => e.FullPath).ToList(); if (paths.Count == 0) return l;
+            var tags = new MenuAction("Tags", null) { Children = new List<MenuAction>() };
+            foreach (var t in TagColors.All)
+            {
+                var tag = t; bool all = sel.All(e => { var n = e.TagNames; return n != null && n.Contains(tag); });
+                tags.Children.Add(new MenuAction(TagColors.Name(tag), () => c.SetTag(paths, tag, !all)) { Checked = all });
+            }
+            tags.Children.Add(MenuAction.Sep());
+            tags.Children.Add(new MenuAction("Remove all tags", sel.Any(e => e.TagNames != null) ? (Action)(() => c.Tags.Clear(paths)) : null));
+            l.Add(tags);
+            var pics = sel.Where(e => !e.IsDir && ImageBatch.IsImage(e.Name)).Select(e => e.FullPath).ToList();
+            if (pics.Count > 0 && p.Active != null && p.Active.Loc.Query == null) l.Add(new MenuAction(pics.Count == 1 ? "Resize or convert picture..." : "Resize or convert " + pics.Count + " pictures...", () => ResizeSelected(pics)));
+            if (sel.Count == 1 && !sel[0].IsDir && HallowNotes.CanOpen(sel[0].Name) && HallowNotes.Find() != null) { var f = sel[0].FullPath; l.Add(new MenuAction("Open in Hallow Notes", () => c.OpenInNotes(f))); }
+            return l;
+        }
+        public void ResizeSelected(List<string> pics)
+        {
+            var p = ActivePane; var dest = p.CurrentFolder; if (dest == null || pics.Count == 0) return;
+            var d = new ResizeDialog(c.S.Resize, pics.Count, this);
+            if (d.ShowDialog() != true) return;
+            c.S.Resize = d.Options; c.SaveSettingsSoon();
+            var opts = d.Options;
+            c.ResizeImages(pics, dest, opts, Hwnd, (r, failed) => { if (r.Ok && string.Equals(p.CurrentFolder, dest, StringComparison.OrdinalIgnoreCase)) p.SelectWhenThere(new[] { opts.Folder }, null); });
+        }
+        // 1.2: everything with a tag: a "tag:red" search where those items are (the deepest folder they share; with tags on several
+        // drives, the drive that has most of them - the status line says so)
+        public void ShowTag(string tag)
+        {
+            c.ResolveTagsSoon();
+            var all = c.Tags.Tagged(tag, null); if (all.Count == 0) { c.Flash("tag", "Nothing is tagged " + TagColors.Name(tag) + ".", 2.5); return; }
+            var root = TagStore.CommonRoot(all);
+            if (root == null) { var drive = all.GroupBy(x => Path.GetPathRoot(x), StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).First(); root = drive.Key; c.Flash("tag", "Tagged items are on several drives - showing " + drive.Key + " (" + drive.Count() + " of " + all.Count + ").", 4); }
+            ActivePane.SearchAt(root, "tag:" + tag);
+        }
+        // 1.2: compare the two panes' folders
+        public CompareWindow CompareFolders()
+        {
+            if (!Dual || Panes.Count < 2) { c.Flash("arrow-right-arrow-left", "Open the dual pane (F4) with a folder on each side to compare them.", 3.5); return null; }
+            var a = Panes[0]; var b = Panes[1];
+            if (!a.InRealFolder || !b.InRealFolder || a.Active.Loc.Query != null || b.Active.Loc.Query != null) { c.Flash("arrow-right-arrow-left", "Both sides need to show a folder on a drive (not a search, a zip or the Recycle Bin).", 3.5); return null; }
+            if (string.Equals(a.CurrentFolder, b.CurrentFolder, StringComparison.OrdinalIgnoreCase)) { c.Flash("arrow-right-arrow-left", "Both sides show the same folder.", 3); return null; }
+            var w = new CompareWindow(c, a.CurrentFolder, b.CurrentFolder, this);
+            w.Copied = right => { (right ? b : a).Refresh(); };
+            if (!Snap.On) { w.Show(); w.Start(); }
+            return w;
         }
         void SelectAfter(Pane p, string folder, OpResult r)
         {

@@ -105,6 +105,10 @@ namespace HallowFiles
         [DataMember] public Dictionary<string, FolderView> FolderViews;
         [DataMember] public List<string> Columns;            // the default columns besides Name (null = Date modified, Type, Size)
         [DataMember] public bool OpenZipsInside = true;      // a .zip opens as a read-only folder (off = with whatever Windows opens zips with)
+        // ---- 1.2
+        [DataMember] public bool CompareDeep = true;         // compare folders: with every subfolder
+        [DataMember] public bool CompareContents;            // compare folders: also the contents (SHA-256) of files that look the same
+        [DataMember] public ResizeOptions Resize;            // the last resize / convert choices
         [DataMember] public List<string> RecentFiles;        // files opened from Hallow Files, newest first, at most 20 (Home)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
@@ -118,7 +122,7 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
@@ -148,9 +152,12 @@ namespace HallowFiles
         public void RememberView(string folder, string view, string sort, bool desc, List<string> columns)
         {
             if (folder == null || !RememberFolderViews) return;
-            FolderViews[ViewKey(folder)] = new FolderView { View = view, Sort = sort, Desc = desc, Columns = columns == null ? null : columns.ToList(), Used = DateTime.UtcNow.Ticks };
+            FolderViews[ViewKey(folder)] = new FolderView { View = view, Sort = sort, Desc = desc, Columns = columns == null ? null : columns.ToList(), Used = NextUsed() };
             if (FolderViews.Count > 500) foreach (var k in FolderViews.OrderBy(kv => kv.Value.Used).Take(FolderViews.Count - 500).Select(kv => kv.Key).ToList()) FolderViews.Remove(k);
         }
+        // strictly increasing, so "the oldest go" never depends on two folders getting the same clock tick (1.2 fix: a flaky test)
+        static long lastUsed;
+        static long NextUsed() { var n = DateTime.UtcNow.Ticks; if (n <= lastUsed) n = lastUsed + 1; lastUsed = n; return n; }
         public List<string> DefaultColumns { get { return Columns ?? Cols.Default.ToList(); } }
         public void AddRecent(string path)
         {

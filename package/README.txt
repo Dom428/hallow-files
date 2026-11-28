@@ -1,9 +1,17 @@
-HALLOW FILES - a faster file manager for Windows 11
+HALLOW FILES 1.2 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.2
+- Colour tags: right-click > Tags. They stay on a file when it's renamed or moved on the same drive (also in Explorer).
+  Type tag:red in the filter box, or click a colour under TAGS in the sidebar, to see what has that tag.
+- Compare folders: open the dual pane (F4) and press the compare button - see what's newer or missing on each side and
+  copy the newer files across in one go (nothing is ever deleted).
+- Resize or convert pictures: right-click some pictures - smaller copies (JPG, PNG ...) go into a "Resized" folder next to them.
+- "Open in Hallow Notes" in the right-click menu when Hallow Notes is installed.
 
 WHAT IT DOES
 - Opens big folders fast (100,000 files show in well under a second), sorts naturally ("file2" before "file10"), and stays

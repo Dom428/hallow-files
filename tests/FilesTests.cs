@@ -68,6 +68,7 @@ namespace HallowFiles.Tests
                 QuickLookNavigation();
                 RecycleBinView();
                 Polish();
+                New12();   // tests\FilesTests12.cs (1.2)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

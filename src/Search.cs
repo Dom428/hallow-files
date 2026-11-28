@@ -154,11 +154,24 @@ namespace HallowFiles
     public static class Searcher
     {
         public const int MaxResults = 20000;
+        public static Func<string, string, List<string>> TagSource;   // 1.2: (tag, root) -> the tagged paths under root
         // fills model (already in BeginExternal state) on a background thread; returns at once
         public static void Start(FolderModel model, string root, string query, System.Windows.Threading.Dispatcher ui, bool useIndex)
         {
             var stop = model.BeginExternal();
             model.Query = query; model.SearchCapped = false; model.SearchVia = "";
+            var tag = TagStore.TagOfQuery(query);
+            if (tag != null && TagSource != null)
+            {
+                // 1.2: "tag:red" - the tagged files and folders under root (from the tag store, each checked on disk)
+                new Thread(() =>
+                {
+                    var batch = new List<FileEntry>(); string err = null;
+                    try { foreach (var p in TagSource(tag, root)) { var e = DirLister.Stat(p); if (e != null) { e.RelFolder = Rel(root, e.Folder); batch.Add(e); } } } catch (Exception x) { err = x.Message; }
+                    ui.BeginInvoke(new Action(() => { if (stop.IsCancellationRequested) return; if (batch.Count > 0) model.AddBatch(batch); model.SearchVia = "tags"; model.Done(err); }));
+                }) { IsBackground = true, Name = "tag search" }.Start();
+                return;
+            }
             var m = new Matcher(query);
             new Thread(() =>
             {

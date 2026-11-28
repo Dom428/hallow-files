@@ -86,6 +86,16 @@ namespace HallowFiles
                     Fill(w.Panes[0], Projects()); var bp = Select(w.Panes[0], "build.ps1");
                     w.Quick.ShowFake(w.Panes[0], bp, null, "# Builds HallowFiles.exe with the C# compiler that ships with Windows\nparam([switch]$Tests)\n$ErrorActionPreference = 'Stop'\n$fw = \"$env:WINDIR\\Microsoft.NET\\Framework64\\v4.0.30319\"\n& \"$fw\\csc.exe\" @($common + $files)\nif ($LASTEXITCODE -ne 0) { throw \"Build failed\" }\n");
                     Snap.Save(w, Path.Combine(dir, "quicklook-text-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    // ---- 1.2: colour tags (dots in the list, TAGS in the sidebar)
+                    foreach (var kv in new Dictionary<string, string[]> { { "README.md", new[] { "red" } }, { "build.ps1", new[] { "blue", "green" } }, { "src", new[] { "yellow" } }, { "ROADMAP.md", new[] { "purple" } } }) c.Tags.AddFake(Path.Combine(Docs, kv.Key), kv.Value);
+                    foreach (var n in new[] { "Sunset over the bay.jpg", "IMG_2041.jpg" }) c.Tags.AddFake(Path.Combine(Pics, n), "red");
+                    w = Window(c, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); Select(w.Panes[0], "build.ps1");
+                    Snap.Save(w, Path.Combine(dir, "tags-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
+                    var c2 = Seeded(); c2.Tags.AddFake(Path.Combine(Pics, "Sunset over the bay.jpg"), "red", "orange"); c2.Tags.AddFake(Path.Combine(Pics, "IMG_2041.jpg"), "green");
+                    w = Window(c2, Pics, false, false, "icons");
+                    Fill(w.Panes[0], Photos()); Select(w.Panes[0], "IMG_2041.jpg");
+                    Snap.Save(w, Path.Combine(dir, "tags-icons-" + tag + ".png"), wide, h); w.ClosingForQuit = true; w.Close();
                     // the Recycle Bin view
                     w = Window(c, RecycleBin.Key, false, false, "details");
                     Fill(w.Panes[0], Recycled()); Select(w.Panes[0], "old draft.docx");
@@ -97,6 +107,12 @@ namespace HallowFiles
                     var dlg = new BulkRenameWindow(c, items, null);
                     dlg.Preset("IMG_", "Lisbon ", true, "{name} - {n}");
                     Snap.Save(dlg, Path.Combine(dir, "bulk-rename-" + look + ".png"), 860, 640); dlg.Close();
+                    // 1.2: compare folders (made-up result) and the resize / convert dialog
+                    var cw = new CompareWindow(c, @"C:\Users\you\Documents\Projects\hallow-files", @"E:\Backup\hallow-files", null) { Sync = true };
+                    cw.Done(FakeCompare());
+                    Snap.Save(cw, Path.Combine(dir, "compare-" + look + ".png"), 940, 640); cw.Close();
+                    var rd = new ResizeDialog(new ResizeOptions { Format = "jpg", LongSide = 1920, Quality = 85, Folder = "Resized" }, 9, null);
+                    Snap.Save(rd, Path.Combine(dir, "resize-" + look + ".png"), 460, 0); rd.Close();
                     var sw = c.OpenSettings(null, "default");
                     Snap.Save(sw, Path.Combine(dir, "settings-default-fm-" + look + ".png"), 860, 760); sw.Go("general");
                     Snap.Save(sw, Path.Combine(dir, "settings-general-" + look + ".png"), 860, 760); sw.Close();
@@ -105,6 +121,16 @@ namespace HallowFiles
             Console.WriteLine("Snapshots in " + dir);
         }
 
+        static CmpResult FakeCompare()
+        {
+            var t = new DateTime(2026, 11, 27, 10, 0, 0, DateTimeKind.Utc);
+            Func<string, bool, long, double, long, double, string, CmpItem> it = (rel, dir, ls, ld, rs, rdays, st) => new CmpItem { Rel = rel, IsDir = dir, LSize = ls, LTime = t.AddDays(-ld), RSize = rs, RTime = t.AddDays(-rdays), State = st };
+            return new CmpResult { Items = new List<CmpItem> {
+                it("README.md", false, 4120, 0.1, 3980, 6, "left-newer"), it("ROADMAP.md", false, 2210, 2, 2210, 2, "same"), it("build.ps1", false, 1840, 1, 1840, 1, "same"),
+                it("src", true, 0, 1, 0, 6, "same"), it("src\\App.cs", false, 35246, 0.2, 33120, 6, "left-newer"), it("src\\Compare.cs", false, 18100, 0.1, -1, 0, "left-only"),
+                it("src\\Tags.cs", false, 14200, 0.1, -1, 0, "left-only"), it("src\\Theme.xaml", false, 31748, 9, 31748, 3, "right-newer"), it("tests\\FilesTests12.cs", false, 16400, 0.1, -1, 0, "left-only"),
+                it("notes.txt", false, -1, 0, 920, 30, "right-only"), it("icon.png", false, 8250, 40, 8312, 40, "differ") } };
+        }
         const string Docs = @"C:\Users\you\Documents\Projects\hallow-files", Pics = @"C:\Users\you\Pictures\Lisbon 2026";
         const string Zip = @"C:\Users\you\Documents\Projects\hallow-files\release-1.0.zip", Cloud = @"C:\Users\you\OneDrive\Documents";
         static List<FileEntry> ZipEntries()

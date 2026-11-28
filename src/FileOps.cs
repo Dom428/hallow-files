@@ -196,6 +196,7 @@ namespace HallowFiles
         public readonly Stack<UndoStep> Undo = new Stack<UndoStep>();
         public int Completed, ItemsDoneTotal;
         public event Action Changed;
+        public event Action<OpKind, List<KeyValuePair<string, string>>> Finished;   // 1.2: on the UI thread, every source -> new path (tags follow renames / moves)
         public Operations(IFileOpEngine engine, Dispatcher dispatcher) { Engine = engine; ui = dispatcher; }
 
         public Operation Start(OpRequest r, Action<OpResult> done) { return Start(new List<OpRequest> { r }, done); }
@@ -223,6 +224,7 @@ namespace HallowFiles
                     Recent.Insert(0, op); if (Recent.Count > 8) Recent.RemoveAt(Recent.Count - 1);
                     Completed++; ItemsDoneTotal += last.Done.Count;
                     if (first.Undoable) AddUndo(steps, last, all);
+                    var fin = Finished; if (fin != null) try { fin(first.Kind, all); } catch { }
                     if (done != null) try { done(last); } catch { }
                     Fire();
                 }));
