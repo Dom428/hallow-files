@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.7.1.0")]
-[assembly: AssemblyFileVersion("1.7.1.0")]
+[assembly: AssemblyVersion("1.7.2.0")]
+[assembly: AssemblyFileVersion("1.7.2.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.7.1";
+        public const string Version = "1.7.2";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -857,7 +857,7 @@ namespace HallowFiles
                     S.LastUpdateCheck = DateTime.Now.ToString("s"); S.Save();
                     if (r == null) { if (manual) UpdateText = "Couldn't reach GitHub - try again later."; }
                     else if (!Updater.IsNewer(r)) { if (manual) UpdateText = "You have the newest version (v" + Program.Version + ")."; }
-                    else { pending = r; UpdateText = "Hallow Files v" + r.Version.ToString(2) + " is available."; if (!manual) Flash("arrows-rotate", UpdateText + " Settings > About installs it.", 6); }
+                    else { pending = r; UpdateText = "Hallow Files v" + Updater.Ver(r.Version) + " is available."; if (!manual) Flash("arrows-rotate", UpdateText + " Settings > About installs it.", 6); }
                     if (settings != null && settings.IsLoaded) settings.Go("about");
                 }));
             }) { IsBackground = true }.Start();
@@ -867,7 +867,7 @@ namespace HallowFiles
         {
             if (pending == null) return;
             if (Ops.RunningCount > 0) { MessageBox.Show(owner, "A copy or move is still running - update when it's done.", "Update Hallow Files"); return; }
-            if (MessageBox.Show(owner, "Install Hallow Files v" + pending.Version.ToString(2) + " now?\n\nIt downloads from GitHub, checks the file, and reopens by itself with your tabs.", "Update Hallow Files", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(owner, "Install Hallow Files v" + Updater.Ver(pending.Version) + " now?\n\nIt downloads from GitHub, checks the file, and reopens by itself with your tabs.", "Update Hallow Files", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             SaveSessionNow();
             var r = pending; UpdateText = "Updating...";
             new Thread(() => { var err = Updater.Install(r); ui.BeginInvoke(new Action(() => { UpdateText = err ?? "Installing - Hallow Files reopens by itself."; if (settings != null && settings.IsLoaded) settings.Go("about"); })); }) { IsBackground = true }.Start();

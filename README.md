@@ -10,6 +10,10 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.7.2
+
+- Update prompts show the full version number (e.g. v1.4.1).
+
 ## What's new in 1.7.1
 
 - Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About.

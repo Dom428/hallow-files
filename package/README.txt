@@ -1,9 +1,12 @@
-HALLOW FILES 1.7.1 - a faster file manager for Windows 11
+HALLOW FILES 1.7.2 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.7.2
+- Update prompts show the full version number (e.g. v1.4.1).
 
 NEW IN 1.7.1
 - Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About
