@@ -178,7 +178,8 @@ namespace HallowFiles
                     var sw = c.OpenSettings(null, "default");
                     Snap.Save(sw, Path.Combine(dir, "settings-default-fm-" + look + ".png"), 860, 760); sw.Go("general");
                     Snap.Save(sw, Path.Combine(dir, "settings-general-" + look + ".png"), 860, 760);
-                    Snap.Save(sw, Path.Combine(dir, "settings-general-full-" + look + ".png"), 860, 1240); sw.Close();
+                    Snap.Save(sw, Path.Combine(dir, "settings-general-full-" + look + ".png"), 860, 1240);
+                    sw.Go("about"); Snap.Save(sw, Path.Combine(dir, "settings-about-" + look + ".png"), 860, 900); sw.Close();   // 1.7.1: What powers Hallow Files
                 }
             }
             Tidy16(app, Path.Combine(dir, "tidy"));   // 1.6

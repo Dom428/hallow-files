@@ -200,7 +200,7 @@ namespace HallowFiles
                 return new object[] { l.Count, l.Sum(x => x.Size), string.Join("\n", l.Select(x => x.Path).Take(400)) + (l.Count > 400 ? "\n..." : "") };
             }, r =>
             {
-                var a = r as object[]; if (a == null) { body.Content = Note("7-Zip couldn't read this archive (damaged, or protected with a password)."); return; }
+                var a = r as object[]; if (a == null) { body.Content = Note("Couldn't read this archive (damaged, or protected with a password)."); return; }
                 Fact("Entries", ((int)a[0]).ToString("N0")); Fact("Unpacked", Fmt.Size((long)a[1]));
                 body.Content = new TextBox { Style = Ui.St("Code"), Text = (string)a[2] };
             });

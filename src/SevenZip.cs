@@ -64,13 +64,13 @@ namespace HallowFiles
         public static List<ArcEntry> Parse(string slt, out string error)
         {
             error = null; var list = new List<ArcEntry>();
-            if (slt == null) { error = "7-Zip gave no listing."; return list; }
+            if (slt == null) { error = "The archive engine gave no listing."; return list; }
             var lines = slt.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             int i = 0; while (i < lines.Length && lines[i].Trim() != "----------") i++;
             if (i >= lines.Length)
             {
                 var err = lines.FirstOrDefault(l => l.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase) || l.IndexOf("Can not open", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("Wrong password", StringComparison.OrdinalIgnoreCase) >= 0);
-                error = err != null ? err.Trim() : "7-Zip couldn't list this archive.";
+                error = err != null ? err.Trim() : "Couldn't list this archive.";
                 return list;
             }
             Dictionary<string, string> cur = null;
@@ -203,13 +203,13 @@ namespace HallowFiles
                     if (stop.IsCancellationRequested || (timeoutMs >= 0 && sw.ElapsedMilliseconds > timeoutMs))
                     {
                         try { p.Kill(); p.WaitForExit(3000); } catch { }
-                        error = stop.IsCancellationRequested ? "Stopped." : "7-Zip took too long.";
+                        error = stop.IsCancellationRequested ? "Stopped." : "The archive engine took too long.";
                         break;
                     }
                 }
                 try { p.WaitForExit(); } catch { }
                 var e2 = errText.ToString().Trim();
-                if (error == null && p.HasExited && p.ExitCode != 0) error = e2.Length > 0 ? e2.Split('\n').First(l => l.Trim().Length > 0).Trim() : "7-Zip stopped with code " + p.ExitCode + ".";
+                if (error == null && p.HasExited && p.ExitCode != 0) error = e2.Length > 0 ? e2.Split('\n').First(l => l.Trim().Length > 0).Trim() : "The archive engine stopped with code " + p.ExitCode + ".";
                 return outText.ToString();
             }
         }

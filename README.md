@@ -10,6 +10,10 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.7.1
+
+- Cleaner wording: Hallow's own names on everyday screens; the parts that power it are listed under Settings > About.
+
 ## What's new in 1.7 - Extract to, tag names, folder mirror, network locations
 
 - **Zips (and 7z / rar with 7-Zip) - Extract to...**: browsing inside an archive like a folder has been there since 1.1 (open, preview,

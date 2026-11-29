@@ -180,6 +180,13 @@ namespace HallowFiles
             pr.Children.Add(row);
             var last = Crash.Last(); if (last.HasValue) pr.Children.Add(P("Last crash report: " + last.Value.ToString("g")));
             sp.Children.Add(Ui.Card(pr));
+            // 1.7.1: what powers Hallow Files - the one place that names the parts underneath (everyday screens use Hallow's own words)
+            var pw = new StackPanel();
+            pw.Children.Add(Ui.Label("WHAT POWERS HALLOW FILES"));
+            pw.Children.Add(P("Copy, move, delete, rename, right-click menus, thumbnails and previews: Windows' own shell (IFileOperation, the shell's menus and preview handlers).\n" +
+                "Zips: .NET's System.IO.Compression. .7z / .rar / .tar / .gz (the archive engine): 7-Zip's 7z.exe (7-zip.org, GNU LGPL), only when 7-Zip is installed.\n" +
+                "Git status: git.exe, when it's installed. Search: Hallow Find's index, when it's there."));
+            sp.Children.Add(Ui.Card(pw));
             sp.Children.Add(Ui.Small("Icons: Font Awesome Free by Fonticons, Inc. (CC BY 4.0)."));
             return sp;
         }

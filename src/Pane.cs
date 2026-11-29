@@ -623,7 +623,7 @@ namespace HallowFiles
             {
                 string arc, inner; ZipPath.Split(t.Loc.Path, out arc, out inner);
                 var ext = arc == null ? ".zip" : System.IO.Path.GetExtension(arc).ToLowerInvariant();
-                icn = "file-zipper"; msg = ext == ".zip" ? "Inside a zip - read only. Open, preview or copy files out; changes need extracting first." : "Inside a " + ext.TrimStart('.') + " archive (through 7-Zip) - read only. Open, preview or copy files out.";
+                icn = "file-zipper"; msg = ext == ".zip" ? "Inside a zip - read only. Open, preview or copy files out; changes need extracting first." : "Inside a " + ext.TrimStart('.') + " archive - read only. Open, preview or copy files out.";
                 btns.Children.Add(btn("folder-open", "Extract to...", "Unpack the selection (or everything) into a folder you choose", () => w.ExtractTo(this, null)));   // 1.7
                 btns.Children.Add(btn("box-open", "Extract all", "Unpack everything into a new folder next to the archive", () => w.ExtractAll(this, false)));
             }
