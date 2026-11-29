@@ -48,6 +48,8 @@ namespace HallowFiles
         [DataMember] public string View = "details";   // details | icons
         [DataMember] public string Sort = "name";   // name | date | type | size
         [DataMember] public bool Desc;
+        [DataMember] public string FoldersOnTop;    // 1.8: this tab's own "Keep folders on top" (auto / always / never; null = the global choice)
+        [DataMember] public string GroupByDate;     // 1.8: this tab's own "Group by date" (on / off; null = the global choice)
         [OnDeserializing] void D(StreamingContext c) { View = "details"; Sort = "name"; }
     }
     // 1.1: what a folder looked like when you last changed its view, sort or columns (per-folder view memory; settings.json only)
@@ -58,6 +60,8 @@ namespace HallowFiles
         [DataMember] public bool Desc;
         [DataMember] public List<string> Columns;   // besides Name, in order: status date created type size dims duration (null = the default set)
         [DataMember] public long Used;              // last change (UTC ticks) - the oldest are dropped past 500 folders
+        [DataMember] public string FoldersOnTop;    // 1.8: the folder's own "Keep folders on top" (null = the global choice; 1.7 files have none)
+        [DataMember] public string GroupByDate;     // 1.8: the folder's own "Group by date" (on / off; null = the global choice)
     }
     [DataContract]
     public class PaneState
@@ -141,6 +145,10 @@ namespace HallowFiles
         // ---- 1.7
         [DataMember] public Dictionary<string, string> TagNames;   // your own names for the colour tags ("red" -> "Urgent"); missing = the colour's name
         [DataMember] public List<NetPlace> NetPlaces;        // network locations you added to the sidebar (paths only - never a password)
+        // ---- 1.8
+        [DataMember] public string FoldersOnTop = FolderOrder.Auto;   // Keep folders on top: auto (like Explorer: not when sorting by a date) | always | never
+        [DataMember] public bool GroupByDate = true;         // Today / Yesterday / ... groups when sorting by a date
+        [DataMember] public bool ShowTorrents = true;        // Hallow Torrents' state on the files it downloads (badges, the Torrent column)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -153,7 +161,7 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; TidyMode = "type"; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; TidyMode = "type"; FoldersOnTop = FolderOrder.Auto; GroupByDate = true; ShowTorrents = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {
@@ -165,6 +173,7 @@ namespace HallowFiles
             if (BigDeleteGB <= 0 || double.IsNaN(BigDeleteGB) || double.IsInfinity(BigDeleteGB)) BigDeleteGB = 10;
             if (AutoCleanDays < 1 || AutoCleanDays > 3650) AutoCleanDays = 30;
             if (TidyMode != "month") TidyMode = "type";
+            FoldersOnTop = FolderOrder.Normalize(FoldersOnTop);
             if (TidyDismissed == null) TidyDismissed = new List<string>();
             TidyDismissed = TidyDismissed.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
             if (TagNames == null) TagNames = new Dictionary<string, string>();
@@ -194,10 +203,11 @@ namespace HallowFiles
         }
         public static string ViewKey(string folder) { return folder == null ? null : folder.TrimEnd('\\').ToLowerInvariant(); }
         public FolderView ViewFor(string folder) { FolderView v; return folder != null && RememberFolderViews && FolderViews.TryGetValue(ViewKey(folder), out v) ? v : null; }
-        public void RememberView(string folder, string view, string sort, bool desc, List<string> columns)
+        public void RememberView(string folder, string view, string sort, bool desc, List<string> columns) { RememberView(folder, view, sort, desc, columns, null, null); }
+        public void RememberView(string folder, string view, string sort, bool desc, List<string> columns, string foldersOnTop, string groupByDate)
         {
             if (folder == null || !RememberFolderViews) return;
-            FolderViews[ViewKey(folder)] = new FolderView { View = view, Sort = sort, Desc = desc, Columns = columns == null ? null : columns.ToList(), Used = NextUsed() };
+            FolderViews[ViewKey(folder)] = new FolderView { View = view, Sort = sort, Desc = desc, Columns = columns == null ? null : columns.ToList(), Used = NextUsed(), FoldersOnTop = foldersOnTop, GroupByDate = groupByDate };
             if (FolderViews.Count > 500) foreach (var k in FolderViews.OrderBy(kv => kv.Value.Used).Take(FolderViews.Count - 500).Select(kv => kv.Key).ToList()) FolderViews.Remove(k);
         }
         // strictly increasing, so "the oldest go" never depends on two folders getting the same clock tick (1.2 fix: a flaky test)
@@ -250,11 +260,11 @@ namespace HallowFiles
     // the list's columns besides Name (in display order)
     public static class Cols
     {
-        public static readonly string[] All = { "git", "tags", "status", "date", "created", "type", "size", "dims", "duration" };   // 1.3: git (only in a Git working tree); 1.7: tags
+        public static readonly string[] All = { "git", "tags", "torrent", "status", "date", "created", "type", "size", "dims", "duration" };   // 1.3: git (only in a Git working tree); 1.7: tags; 1.8: torrent (Hallow Torrents)
         public static readonly string[] Default = { "date", "type", "size" };
         public static string Label(string k)
         {
-            switch (k) { case "git": return "Git"; case "tags": return "Tags"; case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
+            switch (k) { case "git": return "Git"; case "tags": return "Tags"; case "torrent": return "Torrent"; case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
         }
         public static List<string> Clean(IEnumerable<string> keys) { var set = new HashSet<string>(keys ?? new string[0]); return All.Where(set.Contains).ToList(); }
     }

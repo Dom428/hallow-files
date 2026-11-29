@@ -32,10 +32,11 @@ namespace HallowFiles
         public List<string> Columns;                 // besides Name (Cols.All keys); null = not decided yet for this folder
         public SizeColumnJob SizeJob; public bool SpaceMode;
         public BinFilter BinFilter = new BinFilter();   // 1.4: the Recycle Bin view's filters (per tab)
+        public string FoldersOnTop, GroupDates;        // 1.8: this tab's own choices (null = the global ones; GroupDates "on" / "off")
         public Border Header; public TextBlock HeaderText; public Image HeaderIcon;
         public string Title { get { return Loc.Query != null ? "Search: " + Loc.Query : RecycleBin.Is(Loc.Path) ? "Recycle Bin" : Places.Pretty(Loc.Path); } }
         public string Kind { get { return Loc.IsHome ? "home" : RecycleBin.Is(Loc.Path) ? "recycle" : Model != null ? Model.Kind : MtpPath.Is(Loc.Path) ? "mtp" : ZipPath.IsZip(Loc.Path) ? "zip" : "fs"; } }
-        public TabState State() { return new TabState { Path = Loc.Path, View = View, Sort = Sort, Desc = Desc }; }
+        public TabState State() { return new TabState { Path = Loc.Path, View = View, Sort = Sort, Desc = Desc, FoldersOnTop = FoldersOnTop, GroupByDate = GroupDates }; }
     }
 
     public static class Templates
@@ -50,7 +51,7 @@ namespace HallowFiles
         public static DataTemplate NameCell()
         {
             return T("<DockPanel Opacity=\"{Binding Opacity}\" Margin=\"4,0,0,0\"><Image Source=\"{Binding Icon}\" Width=\"16\" Height=\"16\" Margin=\"0,0,8,0\" DockPanel.Dock=\"Left\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
-                Dots.Replace("{0}", "DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\"") +
+                Dots.Replace("{0}", "DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\"") + TorrentBadge +
                 "<Grid><TextBlock Text=\"{Binding DisplayName}\" TextTrimming=\"CharacterEllipsis\" VerticalAlignment=\"Center\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></DockPanel>");
         }
         public static DataTemplate TextCell(string prop, bool muted, bool right)
@@ -67,6 +68,33 @@ namespace HallowFiles
             return T("<DockPanel Margin=\"4,0\" ToolTip=\"{Binding TagText}\">" + Dots.Replace("{0}", "DockPanel.Dock=\"Left\" VerticalAlignment=\"Center\" Margin=\"0,0,4,0\"") +
                 "<TextBlock Text=\"{Binding TagText}\" TextTrimming=\"CharacterEllipsis\" Foreground=\"{DynamicResource Muted}\" VerticalAlignment=\"Center\"/></DockPanel>");
         }
+        // 1.8: Hallow Torrents' badge next to the name (an arrow with the percentage while downloading, pause, a tick, a warning)
+        const string TorrentBadge = "<StackPanel Orientation=\"Horizontal\" DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\" Background=\"Transparent\" Visibility=\"{Binding TorrentVis}\" ToolTip=\"{Binding TorrentTip}\">" +
+            "<Path Data=\"{Binding TorrentGeo}\" Fill=\"{Binding TorrentBrush}\" Stretch=\"Uniform\" Width=\"11\" Height=\"11\" VerticalAlignment=\"Center\"/>" +
+            "<TextBlock Text=\"{Binding TorrentPct}\" Foreground=\"{DynamicResource Muted}\" FontSize=\"11\" Margin=\"4,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel>";
+        // 1.8: the Torrent column - the badge and "Downloading 45%" / "Paused" / "Completed" / "Seeding"
+        public static DataTemplate TorrentCell()
+        {
+            return T("<DockPanel Margin=\"4,0\" Background=\"Transparent\" ToolTip=\"{Binding TorrentTip}\"><Path Data=\"{Binding TorrentGeo}\" Fill=\"{Binding TorrentBrush}\" Stretch=\"Uniform\" Width=\"11\" Height=\"11\" Margin=\"0,0,6,0\" VerticalAlignment=\"Center\" DockPanel.Dock=\"Left\" Visibility=\"{Binding TorrentVis}\"/>" +
+                "<TextBlock Text=\"{Binding TorrentText}\" TextTrimming=\"CharacterEllipsis\" Foreground=\"{DynamicResource Muted}\" VerticalAlignment=\"Center\"/></DockPanel>");
+        }
+        // 1.8: the date group headers (like Explorer's: click to fold; muted small capitals like Hallow's section labels, with the count).
+        // The inner panel is a VirtualizingStackPanel, so a grouped 100,000-item folder still only builds the rows on screen.
+        public static GroupStyle DateGroupStyle()
+        {
+            return (GroupStyle)XamlReader.Parse("<GroupStyle " + Ns + "><GroupStyle.Panel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></GroupStyle.Panel>" +
+                "<GroupStyle.ContainerStyle><Style TargetType=\"GroupItem\"><Setter Property=\"Focusable\" Value=\"False\"/><Setter Property=\"Template\"><Setter.Value><ControlTemplate TargetType=\"GroupItem\">" +
+                "<StackPanel><ToggleButton x:Name=\"h\" Tag=\"group-header\" Focusable=\"False\" Cursor=\"Hand\" IsChecked=\"{Binding Name.Expanded, Mode=TwoWay}\" HorizontalAlignment=\"Stretch\" HorizontalContentAlignment=\"Left\">" +
+                "<ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border x:Name=\"b\" Background=\"Transparent\" CornerRadius=\"6\" Margin=\"4,8,4,2\" Padding=\"10,4,10,4\">" +
+                "<StackPanel Orientation=\"Horizontal\"><Path x:Name=\"chev\" Data=\"M1,2.5 L5,6.5 L9,2.5\" Stroke=\"{DynamicResource Muted}\" StrokeThickness=\"1.6\" StrokeStartLineCap=\"Round\" StrokeEndLineCap=\"Round\" Width=\"10\" Height=\"9\" VerticalAlignment=\"Center\" Margin=\"0,0,9,0\" RenderTransformOrigin=\"0.5,0.5\"/>" +
+                "<TextBlock Text=\"{Binding Name.Upper}\" FontSize=\"11\" FontWeight=\"SemiBold\" Foreground=\"{DynamicResource Muted}\" VerticalAlignment=\"Center\"/>" +
+                "<TextBlock Text=\"{Binding ItemCount}\" FontSize=\"11\" Foreground=\"{DynamicResource Muted}\" Opacity=\"0.65\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel></Border>" +
+                "<ControlTemplate.Triggers><Trigger Property=\"IsMouseOver\" Value=\"True\"><Setter TargetName=\"b\" Property=\"Background\" Value=\"{DynamicResource HoverBg}\"/></Trigger>" +
+                "<Trigger Property=\"IsChecked\" Value=\"False\"><Setter TargetName=\"chev\" Property=\"RenderTransform\"><Setter.Value><RotateTransform Angle=\"-90\"/></Setter.Value></Setter></Trigger></ControlTemplate.Triggers>" +
+                "</ControlTemplate></ToggleButton.Template></ToggleButton><ItemsPresenter x:Name=\"items\"/></StackPanel>" +
+                "<ControlTemplate.Triggers><Trigger SourceName=\"h\" Property=\"IsChecked\" Value=\"False\"><Setter TargetName=\"items\" Property=\"Visibility\" Value=\"Collapsed\"/></Trigger></ControlTemplate.Triggers>" +
+                "</ControlTemplate></Setter.Value></Setter></Style></GroupStyle.ContainerStyle></GroupStyle>");
+        }
         // 1.3: the Git badge
         public static DataTemplate GitCell()
         {
@@ -82,7 +110,10 @@ namespace HallowFiles
             return T("<StackPanel Width=\"116\" Opacity=\"{Binding Opacity}\" Margin=\"0,10,0,4\" ToolTip=\"{Binding Tip}\" ToolTipService.InitialShowDelay=\"900\">" +
                 "<Grid Width=\"76\" Height=\"76\" HorizontalAlignment=\"Center\"><Image Source=\"{Binding Thumb}\" Width=\"76\" Height=\"76\" Stretch=\"Uniform\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
                 "<Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"14\" Height=\"14\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Bottom\" Margin=\"0,0,-4,-2\" ToolTip=\"{Binding StatusText}\"/>" +
-                Dots.Replace("{0}", "HorizontalAlignment=\"Left\" VerticalAlignment=\"Bottom\" Margin=\"-2,0,0,-2\"") + "</Grid>" +
+                Dots.Replace("{0}", "HorizontalAlignment=\"Left\" VerticalAlignment=\"Bottom\" Margin=\"-2,0,0,-2\"") +
+                "<Border HorizontalAlignment=\"Right\" VerticalAlignment=\"Top\" Margin=\"0,-2,-8,0\" CornerRadius=\"8\" Background=\"{DynamicResource Panel}\" Padding=\"5,2,5,2\" Visibility=\"{Binding TorrentVis}\" ToolTip=\"{Binding TorrentTip}\">" +
+                "<StackPanel Orientation=\"Horizontal\"><Path Data=\"{Binding TorrentGeo}\" Fill=\"{Binding TorrentBrush}\" Stretch=\"Uniform\" Width=\"10\" Height=\"10\" VerticalAlignment=\"Center\"/>" +
+                "<TextBlock Text=\"{Binding TorrentPct}\" FontSize=\"10.5\" Margin=\"3,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel></Border></Grid>" +
                 "<Grid Margin=\"4,6,4,0\"><TextBlock Text=\"{Binding DisplayName}\" TextWrapping=\"Wrap\" TextTrimming=\"CharacterEllipsis\" MaxHeight=\"34\" TextAlignment=\"Center\" FontSize=\"12\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></StackPanel>");
         }
     }
@@ -191,6 +222,7 @@ namespace HallowFiles
             nameCol = Col("Name", "name", 320, Templates.NameCell());
             cols["git"] = Col("Git", "git", 46, Templates.GitCell());
             cols["tags"] = Col("Tags", "tags", 150, Templates.TagCell());   // 1.7
+            cols["torrent"] = Col("Torrent", "torrent", 140, Templates.TorrentCell());   // 1.8: Hallow Torrents
             cols["status"] = Col("Status", "status", 58, Templates.StatusCell());
             cols["date"] = Col("Date modified", "date", 150, Templates.TextCell("DateText", true, false));
             cols["created"] = Col("Date created", "created", 150, Templates.TextCell("CreatedText", true, false));
@@ -202,6 +234,7 @@ namespace HallowFiles
             shareCol = Col("Share", "size", 150, Templates.ShareCell());
             grid.Columns.Add(nameCol); foreach (var k in Cols.Default) grid.Columns.Add(cols[k]);
             List.View = grid;
+            VirtualizingPanel.SetIsVirtualizingWhenGrouping(List, true);   // 1.8: date groups keep the list virtualized
             List.AllowDrop = true;
             List.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler(HeaderClick));
             List.MouseDoubleClick += (s, e) => { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && e.ChangedButton == MouseButton.Left) { w.Open(this, new List<FileEntry> { it }, false); e.Handled = true; } };
@@ -271,7 +304,7 @@ namespace HallowFiles
             bool search = grid.Columns.Contains(folderCol), share = grid.Columns.Contains(shareCol);
             double fixedW = (search ? folderCol.Width : 0) + (share ? shareCol.Width : 0);
             var keep = shown.ToList();
-            foreach (var drop in new[] { "created", "dims", "duration", "type", "tags", "status", "git", "date" })
+            foreach (var drop in new[] { "created", "dims", "duration", "type", "tags", "torrent", "status", "git", "date" })
             {
                 if (room - fixedW - keep.Sum(k => cols[k].Width) >= 170) break;
                 keep.Remove(drop);
@@ -318,15 +351,15 @@ namespace HallowFiles
         void Remember()
         {
             var t = Active; if (t == null || t.Loc.Path == null || t.Loc.Query != null || t.SpaceMode || t.Kind == "recycle") return;
-            c.S.RememberView(t.Loc.Path, t.View, t.Sort, t.Desc, t.Columns); c.SaveSettingsSoon();
+            c.S.RememberView(t.Loc.Path, t.View, t.Sort, t.Desc, t.Columns, t.FoldersOnTop, t.GroupDates); c.SaveSettingsSoon();
         }
         // a folder opened in a tab: its remembered look, else the tab keeps its view / sort and gets the default columns
         static void Recall(Controller c, Tab t)
         {
             if (t.Loc.Path == null || t.Loc.Query != null) return;
             var fv = c.S.ViewFor(t.Loc.Path);
-            if (fv != null) { t.View = fv.View == "icons" ? "icons" : "details"; t.Sort = fv.Sort ?? "name"; t.Desc = fv.Desc; t.Columns = fv.Columns == null ? null : Cols.Clean(fv.Columns); }
-            else t.Columns = null;
+            if (fv != null) { t.View = fv.View == "icons" ? "icons" : "details"; t.Sort = fv.Sort ?? "name"; t.Desc = fv.Desc; t.Columns = fv.Columns == null ? null : Cols.Clean(fv.Columns); t.FoldersOnTop = fv.FoldersOnTop; t.GroupDates = fv.GroupByDate; }
+            else { t.Columns = null; t.FoldersOnTop = null; t.GroupDates = null; }   // 1.8: a folder without its own choices follows the global ones
             if (t.Kind == "recycle") { t.Sort = t.Sort == "name" || t.Sort == "size" || t.Sort == "type" || t.Sort == "folder" ? t.Sort : "date"; if (fv == null) { t.Sort = "date"; t.Desc = true; } t.View = "details"; }
         }
         void HeaderClick(object s, RoutedEventArgs e)
@@ -340,9 +373,87 @@ namespace HallowFiles
         {
             if (Active == null) return;
             Active.Sort = key; Active.Desc = desc;
-            if (Active.Model != null) { var keep = SelectedNames(); Active.Model.SetSort(key, desc); Reselect(keep); }
+            if (Active.Model != null)
+            {
+                var keep = SelectedNames(); var m = Active.Model;
+                if (!(m.GroupDates && !m.SpaceMode && FolderOrder.IsDateKey(key))) ClearGrouping();   // ungroup first: no regrouping of a list about to lose its groups
+                m.SetSort(key, desc); UpdateGrouping(); Reselect(keep);
+            }
             UpdateHeaders(); w.SaveSessionSoon(); Remember();
             if (binBar != null) binBar.Sync();
+        }
+
+        // ---- 1.8: "Keep folders on top" and "Group by date" (the tab's own choice, else the global one)
+        public string FoldersMode(Tab t) { return FolderOrder.Normalize(t != null && t.FoldersOnTop != null ? t.FoldersOnTop : c.S.FoldersOnTop); }
+        public bool GroupOn(Tab t) { return t != null && t.GroupDates != null ? t.GroupDates == "on" : c.S.GroupByDate; }
+        // the View menu: this folder (remembered with its view) and, from now on, the default for folders without their own choice
+        public void SetFoldersOnTop(string mode)
+        {
+            mode = FolderOrder.Normalize(mode); c.S.FoldersOnTop = mode;
+            if (Active != null) Active.FoldersOnTop = mode;
+            Remember(); c.ListPrefsChanged(); c.SaveSettingsSoon(); w.SaveSessionSoon();
+        }
+        public void SetGroupByDate(bool on)
+        {
+            c.S.GroupByDate = on;
+            if (Active != null) Active.GroupDates = on ? "on" : "off";
+            Remember(); c.ListPrefsChanged(); c.SaveSettingsSoon(); w.SaveSessionSoon();
+        }
+        // after a choice changed: every tab's list follows (the open one keeps its selection)
+        public void ApplyListPrefs()
+        {
+            foreach (var t in Tabs)
+            {
+                var m = t.Model; if (m == null) continue;
+                var mode = FoldersMode(t); bool g = GroupOn(t);
+                if (m.FoldersOnTop == mode && m.GroupDates == g) continue;
+                if (t == Active)
+                {
+                    var keep = SelectedNames();
+                    if (!g) ClearGrouping();
+                    m.FoldersOnTop = mode; m.GroupDates = g; m.Rebuild(); UpdateGrouping(); Reselect(keep);
+                }
+                else { m.FoldersOnTop = mode; m.GroupDates = g; m.Rebuild(); }
+            }
+        }
+        public bool IsGrouped { get { return List.Items.GroupDescriptions.Count > 0; } }   // tests
+        void ClearGrouping() { if (List.Items.GroupDescriptions.Count > 0) List.Items.GroupDescriptions.Clear(); }
+        // details view of a list sorted by a date with "Group by date" on: WPF groups it (icons view just interleaves - no headers there)
+        void UpdateGrouping()
+        {
+            var t = Active; var m = t == null ? null : t.Model;
+            bool want = m != null && t.View != "icons" && m.Grouped && List.ItemsSource == m.View;
+            var gd = List.Items.GroupDescriptions;
+            if (!want) { ClearGrouping(); return; }
+            if (List.GroupStyle.Count == 0) List.GroupStyle.Add(Templates.DateGroupStyle());
+            var cur = gd.Count == 1 ? gd[0] as DateGroupDescription : null;
+            if (cur != null && cur.Model == m) return;
+            gd.Clear(); gd.Add(new DateGroupDescription(m));
+            if (dayTimer == null)
+            {
+                // just after midnight "Today" becomes "Yesterday": the groups are worked out again (once a minute is plenty)
+                dayTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMinutes(1) };
+                dayTimer.Tick += (s, e) => { var a = Active; if (a != null && a.Model != null && a.Model.Grouped && a.Model.Groups != null && a.Model.Groups.Stale) { var keep = SelectedNames(); a.Model.Rebuild(); Reselect(keep); } };
+                dayTimer.Start();
+            }
+        }
+        DispatcherTimer dayTimer;
+        // the row of an entry (only rows on screen exist); with date groups the rows live inside the group containers
+        public ListViewItem RowFor(FileEntry e)
+        {
+            if (e == null) return null;
+            var li = List.ItemContainerGenerator.ContainerFromItem(e) as ListViewItem; if (li != null) return li;
+            return List.IsGrouping ? FindRow(List, e) : null;
+        }
+        static ListViewItem FindRow(DependencyObject d, object item)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var ch = VisualTreeHelper.GetChild(d, i); var li = ch as ListViewItem;
+                if (li != null) { if (li.DataContext == item) return li; continue; }
+                var r = FindRow(ch, item); if (r != null) return r;
+            }
+            return null;
         }
         void UpdateHeaders()
         {
@@ -372,7 +483,7 @@ namespace HallowFiles
         }
         void FocusItem(FileEntry e)
         {
-            Dispatcher.BeginInvoke(new Action(() => { var li = List.ItemContainerGenerator.ContainerFromItem(e) as ListViewItem; if (li != null && List.IsKeyboardFocusWithin) li.Focus(); }), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(() => { var li = RowFor(e); if (li != null && List.IsKeyboardFocusWithin) li.Focus(); }), DispatcherPriority.Loaded);
         }
         // select these names as soon as they show up (after a copy / move / rename / new folder)
         public void SelectWhenThere(IEnumerable<string> names, string renameName)
@@ -420,7 +531,7 @@ namespace HallowFiles
                 List.View = grid;
             }
             foreach (var o in keep) List.SelectedItems.Add(o);
-            ApplyColumns();
+            ApplyColumns(); UpdateGrouping();
         }
         VirtualizingWrapPanel Wrap { get { return FindChild<VirtualizingWrapPanel>(List); } }
         public static T FindChild<T>(DependencyObject d) where T : DependencyObject
@@ -436,7 +547,7 @@ namespace HallowFiles
         // append = at the end (restoring a session); otherwise next to the current tab, like a browser
         public Tab NewTab(TabState st, bool activate, bool append)
         {
-            var t = new Tab { Loc = new Loc(string.IsNullOrEmpty(st.Path) ? null : st.Path, null), View = st.View ?? "details", Sort = st.Sort ?? "name", Desc = st.Desc };
+            var t = new Tab { Loc = new Loc(string.IsNullOrEmpty(st.Path) ? null : st.Path, null), View = st.View ?? "details", Sort = st.Sort ?? "name", Desc = st.Desc, FoldersOnTop = st.FoldersOnTop, GroupDates = st.GroupByDate };
             Recall(c, t);
             int at = Active == null || append ? Tabs.Count : Tabs.IndexOf(Active) + 1;
             Tabs.Insert(at, t); BuildHeader(t); tabStrip.Children.Insert(at, t.Header);
@@ -502,7 +613,7 @@ namespace HallowFiles
             }
             Tabs.Clear(); Active = null;
             var tabs = st == null ? new List<TabState>() : st.Tabs.Where(x => x != null).ToList();
-            foreach (var ts in tabs) NewTab(new TabState { Path = ts.Path, View = ts.View, Sort = ts.Sort, Desc = ts.Desc }, false, true);
+            foreach (var ts in tabs) NewTab(new TabState { Path = ts.Path, View = ts.View, Sort = ts.Sort, Desc = ts.Desc, FoldersOnTop = ts.FoldersOnTop, GroupByDate = ts.GroupByDate }, false, true);
             if (Tabs.Count == 0) NewTab((string)null, true);
             else Select(Tabs[Math.Max(0, Math.Min(st.Active, Tabs.Count - 1))]);
             w.SaveSessionSoon();
@@ -540,12 +651,15 @@ namespace HallowFiles
             {
                 if (t.Model != null) t.Model.Dispose();
                 if (t.SizeJob != null) { t.SizeJob.Cancel(); t.SizeJob = null; }
-                var m = new FolderModel(t.Loc.Path, Dispatcher) { Sort = t.Sort, Desc = t.Desc, ShowHidden = c.S.ShowHidden, IsSearch = t.Loc.Query != null, SpaceMode = t.SpaceMode, RecycleSource = c.Bin };
+                var m = new FolderModel(t.Loc.Path, Dispatcher) { Sort = t.Sort, Desc = t.Desc, ShowHidden = c.S.ShowHidden, IsSearch = t.Loc.Query != null, SpaceMode = t.SpaceMode, RecycleSource = c.Bin, FoldersOnTop = FoldersMode(t), GroupDates = GroupOn(t) };
                 t.Model = m;
                 var tt = t;
                 if (m.Kind == "recycle") m.Extra = e => tt.BinFilter.Passes(e);
                 m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); if (m.Kind == "fs" && !m.Loading) RefreshTidyBar(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
+                bool askedTorrents = false;   // 1.8: Hallow Torrents is asked once the folder is listed (then every few seconds only if it has torrent items)
+                m.Changed += () => { if (!m.Loading && !askedTorrents && m.Kind == "fs") { askedTorrents = true; if (c.Torrents != null) c.Torrents.Kick(); } };
+                m.Added += () => { if (c.Torrents != null && !c.Torrents.Running) c.Torrents.Kick(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);
                 else { m.Load(); m.Changed += () => { if (!m.Loading && c.S.SizeColumn && tt.SizeJob == null && !m.IsSearch && !m.IsVirtual) StartSizes(tt); }; }
@@ -567,9 +681,11 @@ namespace HallowFiles
         void ShowModel(Tab t)
         {
             home.Content = null; home.Visibility = Visibility.Collapsed; List.Visibility = Visibility.Visible;
+            ClearGrouping();
             ApplyView();
             List.ItemsSource = t.Model.View;
-            ShowSearchColumns(t);
+            ShowSearchColumns(t); UpdateGrouping();
+            if (c.Torrents != null && !t.Model.Loading) c.Torrents.Kick();
             ShowBanner(t);
         }
         void ShowSearchColumns(Tab t) { ApplyColumns(); }
@@ -827,7 +943,7 @@ namespace HallowFiles
             e.EditText = e.Name; e.Raise("EditText"); e.IsEditing = true;
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                var li = List.ItemContainerGenerator.ContainerFromItem(e) as ListViewItem; if (li == null) return;
+                var li = RowFor(e); if (li == null) return;
                 var tb = FindTag(li); if (tb == null) return;
                 tb.Focus(); Keyboard.Focus(tb);
                 int dot = e.IsDir ? -1 : e.Name.LastIndexOf('.');

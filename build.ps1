@@ -9,7 +9,9 @@
 #                        Bin's filters, preview, Restore to, Undo last delete, big-delete warning, auto-clean and per-drive sizes - all
 #                        on a FAKE bin; 1.6: Tidy up - sort / junk rules, never-touch lists, clashes, Recycle-Bin-only removal and
 #                        Undo on a made-up PC and a FAKE bin; 1.7: Extract to, tag names / Tags column, compare filters and mirror
-#                        with a FAKE bin, network locations with made-up shares that are never looked up). Every file the tests
+#                        with a FAKE bin, network locations with made-up shares that are never looked up; 1.8: date sorting / groups for
+#                        every column and Keep folders on top choice, a 12,000-item temp folder, Hallow Torrents badges on a FAKE Torrents
+#                        pipe - never the real one). Every file the tests
 #                        touch is inside a generated temp folder.
 param([switch]$Tests)
 $ErrorActionPreference = 'Stop'

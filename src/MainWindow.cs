@@ -189,7 +189,8 @@ namespace HallowFiles
             if (check) mi.Icon = Icons.Make("check", 11, Accent.Brush); else if (icon != null) mi.Icon = Icons.Make(icon, 12, Ui.Res("Muted"));
             mi.Click += (s, e) => a(); return mi;
         }
-        void ViewMenu(UIElement anchor)
+        void ViewMenu(UIElement anchor) { MakeViewMenu(anchor).IsOpen = true; }
+        public ContextMenu MakeViewMenu(UIElement anchor)   // 1.8: built apart from opening it (--snap draws it)
         {
             var p = ActivePane; var t = p == null ? null : p.Active;
             bool icons = t != null && t.View == "icons", space = t != null && t.SpaceMode;
@@ -197,12 +198,26 @@ namespace HallowFiles
             m.Items.Add(Item("Details", null, !icons, "Ctrl+Shift+6", t != null, () => p.SetView("details")));
             m.Items.Add(Item("Icons with thumbnails", null, icons, "Ctrl+Shift+2", t != null, () => p.SetView("icons")));
             m.Items.Add(new Separator());
+            // 1.8: sorting by date like Explorer
+            bool grp = p != null && p.GroupOn(t); var mode = p != null ? p.FoldersMode(t) : FolderOrder.Normalize(c.S.FoldersOnTop);
+            var gi = Item("Group by date", grp ? null : "calendar-days", grp, null, t != null, () => p.SetGroupByDate(!grp));
+            gi.ToolTip = "Today, Yesterday, Earlier this week ... when sorted by Date modified or Date created (details view)";
+            m.Items.Add(gi);
+            // "Keep folders on top": its three choices right here (Hallow's menus have no fly-outs)
+            m.Items.Add(new MenuItem { Header = new TextBlock { Text = "KEEP FOLDERS ON TOP", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Muted") }, Focusable = false, IsHitTestVisible = false, Padding = new Thickness(0), Tag = "folders-label" });
+            foreach (var kv in new[] { new[] { FolderOrder.Auto, "Automatic (not when sorted by date)" }, new[] { FolderOrder.Always, "Always" }, new[] { FolderOrder.Never, "Never" } })
+            {
+                var md = kv[0]; var it = Item(kv[1], null, mode == md, null, t != null, () => p.SetFoldersOnTop(md)); it.Tag = "folders-" + md;
+                if (md == FolderOrder.Auto) it.ToolTip = "Folders first, except when sorted by a date - then folders and files mix by date, like Explorer";
+                m.Items.Add(it);
+            }
+            m.Items.Add(new Separator());
             m.Items.Add(Item("Preview pane", PreviewOn ? null : "eye", PreviewOn, "Alt+P", true, TogglePreview));
             m.Items.Add(Item("Dual pane", Dual ? null : "table-columns", Dual, "F4", true, () => ToggleDual()));
             m.Items.Add(new Separator());
             m.Items.Add(Item("Folder sizes in the Size column", c.S.SizeColumn ? null : "calculator", c.S.SizeColumn, null, true, ToggleSizeColumn));
             m.Items.Add(Item("What's using space here", space ? null : "chart-pie", space, null, t != null, () => { p.ToggleSpace(); UpdateToolbar(); }));
-            m.IsOpen = true;
+            return m;
         }
         void MoreMenu(UIElement anchor)
         {
@@ -512,6 +527,14 @@ namespace HallowFiles
             if (sel.Any(e => e.IsDir)) extra.Add(new MenuAction("Calculate folder size", () => { foreach (var e in sel.Where(x => x.IsDir)) c.CalculateSize(e, null); }));
             if (sel.Count == 1 && sel[0].IsDir) { var f = sel[0].FullPath; extra.Add(new MenuAction(c.IsPinned(f) ? "Unpin from Home" : "Pin to Home", () => { if (c.IsPinned(f)) c.Unpin(f); else c.Pin(f); })); }
             if (sel.Count > 1) extra.Add(new MenuAction("Bulk rename...", BulkRenameSelected));
+            // 1.8: a Hallow Torrents item - the commands its pipe already has (pause / resume <hash>, open the transfers page)
+            if (sel.Count == 1 && sel[0].Torrent != null && c.S.ShowTorrents && !string.IsNullOrEmpty(sel[0].Torrent.Hash))
+            {
+                var tor = sel[0].Torrent;
+                if (tor.CanPause) extra.Add(new MenuAction("Pause in Hallow Torrents", () => System.Threading.ThreadPool.QueueUserWorkItem(_ => { TorrentLink.Pause(tor.Hash, true); Dispatcher.BeginInvoke(new Action(() => c.Torrents.Kick())); })));
+                else if (tor.Status == "paused") extra.Add(new MenuAction("Resume in Hallow Torrents", () => System.Threading.ThreadPool.QueueUserWorkItem(_ => { TorrentLink.Pause(tor.Hash, false); Dispatcher.BeginInvoke(new Action(() => c.Torrents.Kick())); })));
+                extra.Add(new MenuAction("Show in Hallow Torrents", () => System.Threading.ThreadPool.QueueUserWorkItem(_ => TorrentLink.ShowInTorrents())));
+            }
             if (p.Active.Loc.Query != null && sel.Count == 1) extra.Add(new MenuAction("Open the folder it's in", () => { p.Navigate(itemFolder); p.SelectWhenThere(new[] { sel[0].Name }, null); }));
             if (sel.Count == 1 && !sel[0].IsDir && ZipPath.IsArchiveName(sel[0].Name))
             {
@@ -897,6 +920,9 @@ namespace HallowFiles
             act("Icons view (thumbnails)", "Ctrl+Shift+2", "table-cells-large", null, () => { ActivePane.SetView("icons"); UpdateToolbar(); });
             foreach (var kv in new[] { new[] { "name", "Name" }, new[] { "date", "Date modified" }, new[] { "type", "Type" }, new[] { "size", "Size" } }) { var key = kv[0]; act("Sort by " + kv[1].ToLowerInvariant(), null, "arrow-down-wide-short", null, () => ActivePane.SetSort(key, key == "date" || key == "size")); }
             act("Folder sizes in the Size column", null, "calculator", c.S.SizeColumn ? "on" : "off", ToggleSizeColumn);
+            // 1.8
+            act("Group by date", null, "calendar-days", ActivePane.GroupOn(ActivePane.Active) ? "on - choose to turn off" : "off - choose to turn on", () => ActivePane.SetGroupByDate(!ActivePane.GroupOn(ActivePane.Active)));
+            foreach (var md in new[] { FolderOrder.Auto, FolderOrder.Always, FolderOrder.Never }) { var m2 = md; act("Keep folders on top: " + FolderOrder.Label(m2).ToLowerInvariant(), null, "folder", m2 == FolderOrder.Auto ? "folders first, except when sorted by a date (like Explorer)" : null, () => ActivePane.SetFoldersOnTop(m2)); }
             act("What's using space here", null, "chart-pie", null, () => { ActivePane.ToggleSpace(); UpdateToolbar(); });
             act("Calculate folder size", null, "calculator", null, () => { var sel = ActivePane.Selected.Where(e => e.IsDir && !e.Virtual).ToList(); if (sel.Count > 0) foreach (var e in sel) c.CalculateSize(e, null); else if (ActivePane.InRealFolder) c.CalculateSize(null, ActivePane.CurrentFolder); });
             act("Compare the two folders", null, "arrow-right-arrow-left", "dual pane", () => CompareFolders());
@@ -940,6 +966,7 @@ namespace HallowFiles
             set("Ask before big deletes (over " + c.S.BigDeleteItems.ToString("N0") + " items or " + c.S.BigDeleteGB.ToString("0.#") + " GB)", c.S.BigDeleteWarn, v => c.S.BigDeleteWarn = v);
             set("Recycle Bin auto-clean (items older than " + Fmt.Count(c.S.AutoCleanDays, "day") + ")", c.S.AutoClean, v => { c.S.AutoClean = v; c.AutoCleanSoon(); });
             set("Keep sorting new downloads (Tidy up)", c.S.TidyRule, v => c.SetTidyRule(v));
+            set("Show Hallow Torrents status", c.S.ShowTorrents, v => c.SetShowTorrents(v));   // 1.8
             l.Add(new PaletteCommand { Title = "Look: light", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Light; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: dark", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Dark; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: follow Hallow", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Follow; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });

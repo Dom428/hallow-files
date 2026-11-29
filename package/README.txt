@@ -1,9 +1,17 @@
-HALLOW FILES 1.7.2 - a faster file manager for Windows 11
+HALLOW FILES 1.8 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.8
+- Sorted by date, folders and files are mixed by the date (today's downloads and today's folder together at the top), like
+  Explorer, with Explorer's groups: Today, Yesterday, Earlier this week, Last week ... each earlier year, A long time ago.
+  Click a group's header to fold it. View > Keep folders on top (Automatic / Always / Never) and View > Group by date.
+- Hallow Torrents status (with Hallow Torrents 1.15): a badge on files it's downloading (with the percentage), paused, seeding
+  or in error, an optional Torrent column, and Pause / Resume / Show in Hallow Torrents on right-click. Settings > Show Hallow
+  Torrents status.
 
 NEW IN 1.7.2
 - Update prompts show the full version number (e.g. v1.4.1).

@@ -83,6 +83,8 @@ namespace HallowFiles
             view.Children.Add(Ui.Switch("Ask before F5 / F6 copy or move to the other pane", c.S.ConfirmDualCopy, v => { c.S.ConfirmDualCopy = v; c.S.Save(); }));
             view.Children.Add(Ui.Switch("Remember each folder's view, sort and columns", c.S.RememberFolderViews, v => { c.S.RememberFolderViews = v; if (!v) c.S.FolderViews.Clear(); c.S.Save(); }));
             view.Children.Add(Ui.Switch("Open .zip files as read-only folders (off: with whatever Windows opens zips with)", c.S.OpenZipsInside, v => { c.S.OpenZipsInside = v; c.S.Save(); }));
+            view.Children.Add(Ui.Switch("Show Hallow Torrents status", c.S.ShowTorrents, v => c.SetShowTorrents(v)));   // 1.8
+            view.Children.Add(Ui.Small("A badge and the Torrent column on files Hallow Torrents is downloading or seeding. Asked over its local pipe, only while such a folder is open."));
             sp.Children.Add(Ui.Card(view));
             var prev = new StackPanel();
             prev.Children.Add(Ui.Label("PREVIEW PANE"));

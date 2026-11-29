@@ -240,6 +240,106 @@ namespace HallowFiles
             TagColors.Custom = new Dictionary<string, string>();
             Console.WriteLine("1.7 snapshots in " + dir);
         }
+
+        // ---- 1.8: sorting by date like Explorer (folders and files mixed, date groups, "Keep folders on top"), the View menu, and
+        // Hallow Torrents' badges and column - a made-up Downloads folder and made-up torrents only (no pipe is opened, nothing is listed).
+        public static void V18(Application app, string dir)
+        {
+            Places.FakeSource = FakePlaces;
+            DateGroups.Now = () => T0;
+            TorrentLink.FakeReply = () => FakeTorrents();
+            foreach (var light in new[] { false, true })
+            {
+                Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
+                var od = Path.Combine(dir, light ? "light" : "dark");
+                foreach (var wide in new[] { true, false })
+                {
+                    var tag = wide ? "normal" : "narrow"; double W = wide ? 1280 : 640, H = wide ? 800 : 560;
+                    var c = Seeded();
+                    Func<string, MainWindow> shot = mode =>
+                    {
+                        c.S.FoldersOnTop = mode; c.S.GroupByDate = true;
+                        var w = Window(c, Dl, false, false, "details"); w.Panes[0].SetView("details");
+                        Fill(w.Panes[0], Downloads18()); w.Panes[0].SetColumns(new List<string> { "torrent", "date", "type", "size" }); w.Panes[0].SetSort("date", true);
+                        c.Torrents.Use(TorrentLink.Parse(TorrentLink.Query()));
+                        return w;
+                    };
+                    // sorted by date (Automatic: folders and files mixed by date), with the date groups and the torrent badges / column
+                    var w1 = shot(FolderOrder.Auto); Select(w1.Panes[0], "Night.Sky.S01E04.1080p.mkv");
+                    Snap.Save(w1, Path.Combine(od, "by-date-groups-" + tag + ".png"), W, H); w1.ClosingForQuit = true; w1.Close();
+                    // Keep folders on top: Never (the same as Automatic for a date) and Always (folders first inside each group)
+                    var w2 = shot(FolderOrder.Never);
+                    Snap.Save(w2, Path.Combine(od, "folders-never-" + tag + ".png"), W, H); w2.ClosingForQuit = true; w2.Close();
+                    var w3 = shot(FolderOrder.Always);
+                    Snap.Save(w3, Path.Combine(od, "folders-always-" + tag + ".png"), W, H); w3.ClosingForQuit = true; w3.Close();
+                    // a folded group, then ascending (oldest first: the groups turn round)
+                    var w4 = shot(FolderOrder.Auto); var m4 = w4.Panes[0].Active.Model; m4.Groups.Key(DateGroups.Yesterday).Expanded = false;
+                    Snap.Save(w4, Path.Combine(od, "folded-yesterday-" + tag + ".png"), W, H);
+                    w4.Panes[0].SetSort("date", false);
+                    Snap.Save(w4, Path.Combine(od, "oldest-first-" + tag + ".png"), W, H); w4.ClosingForQuit = true; w4.Close();
+                    // Group by date off: still mixed by date, no headers; then by name: folders on top again (Automatic)
+                    c.S.GroupByDate = false; c.S.FoldersOnTop = FolderOrder.Auto;
+                    var w5 = Window(c, Dl, false, false, "details"); Fill(w5.Panes[0], Downloads18()); w5.Panes[0].SetColumns(new List<string> { "torrent", "date", "size" }); w5.Panes[0].SetSort("date", true);
+                    c.Torrents.Use(TorrentLink.Parse(TorrentLink.Query()));
+                    Snap.Save(w5, Path.Combine(od, "no-groups-" + tag + ".png"), W, H);
+                    w5.Panes[0].SetSort("name", false);
+                    Snap.Save(w5, Path.Combine(od, "by-name-folders-first-" + tag + ".png"), W, H); w5.ClosingForQuit = true; w5.Close();
+                    c.S.GroupByDate = true;
+                    // dual pane: both panes grouped by date
+                    var w6 = Window(c, Dl, true, false, "details");
+                    Fill(w6.Panes[0], Downloads18()); w6.Panes[0].SetSort("date", true);
+                    Fill(w6.Panes[1], Photos()); w6.Panes[1].SetSort("date", true);
+                    c.Torrents.Use(TorrentLink.Parse(TorrentLink.Query()));
+                    Snap.Save(w6, Path.Combine(od, "dual-pane-groups-" + tag + ".png"), W, H); w6.ClosingForQuit = true; w6.Close();
+                    // icons view: the same date order, no headers (the badges on the tiles)
+                    var w7 = Window(c, Dl, false, false, "icons"); Fill(w7.Panes[0], Downloads18()); w7.Panes[0].SetView("icons"); w7.Panes[0].SetSort("date", true);
+                    c.Torrents.Use(TorrentLink.Parse(TorrentLink.Query()));
+                    Snap.Save(w7, Path.Combine(od, "icons-by-date-" + tag + ".png"), W, H); w7.ClosingForQuit = true; w7.Close();
+                    // the View menu with "Group by date" and "Keep folders on top" (its choices drawn next to it)
+                    var w8 = shot(FolderOrder.Auto); w8.Panes[0].SetView("details");
+                    var menu = w8.MakeViewMenu(null);
+                    var items = menu.Items.Cast<object>().ToList(); menu.Items.Clear();
+                    var ic = new System.Windows.Controls.ItemsControl(); foreach (var it in items) ic.Items.Add(it);
+                    var frame = (System.Windows.Controls.Border)menu.Template.LoadContent(); frame.Child = ic; frame.Width = 360; frame.HorizontalAlignment = HorizontalAlignment.Left; frame.Margin = new Thickness(16);
+                    var mw = new Window { Content = frame, Background = Ui.Res("Bg"), Foreground = Ui.Res("Text"), FontFamily = new FontFamily("Segoe UI"), FontSize = 12.5 };
+                    Snap.Save(mw, Path.Combine(od, "view-menu-" + tag + ".png"), wide ? 420 : 400, 0); mw.Close();
+                    w8.ClosingForQuit = true; w8.Close();
+                }
+            }
+            DateGroups.Now = () => DateTime.Now; TorrentLink.FakeReply = null;
+            Console.WriteLine("1.8 snapshots in " + dir);
+        }
+        static List<FileEntry> Downloads18()
+        {
+            var f = Dl;
+            return new List<FileEntry> {
+                F(f, "Night.Sky.S01E05.1080p.mkv", 1610000000, 0.08), F(f, "Night.Sky.S01E04.1080p.mkv", 1580000000, 0.15), D(f, "Made.Up.Show.S01", 0.2, -1), F(f, "concert-2026.mkv", 3900000000, 0.3),
+                F(f, "invoice-1182.pdf", 48211, 1.0), D(f, "Lisbon photos", 1.2, -1), F(f, "Made.Up.Film.2024.1080p.mkv", 2100000000, 1.4),
+                F(f, "setup-tool.exe", 18400000, 2.2), F(f, "notes.txt", 920, 3.5), D(f, "broken-release", 3.6, -1),
+                D(f, "Old project", 6, -1), F(f, "report.docx", 31200, 9),
+                F(f, "Budget 2026.xlsx", 31200, 13), F(f, "theme.json", 1290, 20),
+                F(f, "trip.zip", 210000000, 35), D(f, "Fonts", 50, -1),
+                F(f, "song.flac", 38000000, 120), F(f, "clip.mp4", 48211000, 250),
+                F(f, "photos-2025.zip", 410000000, 400), D(f, "2025 taxes", 600, -1),
+                F(f, "manual-2021.pdf", 2100000, 1800), F(f, "old-game.iso", 4200000000, 5500) };
+        }
+        // made-up torrents in the made-up Downloads (the names match case-insensitively, like the real thing)
+        static string FakeTorrents()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            Func<string, string, string, double, long, long, string, bool, string> t = (name, state, status, p, down, up, eta, done) =>
+                "{\"hash\":\"" + Math.Abs(name.GetHashCode()).ToString("x8") + "00000000000000000000000000000000\",\"name\":" + Family.Json(name) + ",\"savePath\":" + Family.Json(Dl) + ",\"state\":\"" + state + "\",\"status\":\"" + status +
+                "\",\"progress\":" + p.ToString(inv) + ",\"downBps\":" + down + ",\"upBps\":" + up + ",\"eta\":" + eta + ",\"paused\":" + (status == "paused" ? "true" : "false") + ",\"complete\":" + (done ? "true" : "false") + "}";
+            var items = new[] {
+                t("Made.Up.Show.S01", "Downloading", "downloading", 0.4513, 3355443, 41943, "1260", false),
+                t("night.sky.s01e05.1080p.mkv", "Seeding", "seeding", 1, 0, 524288, "null", true),
+                t("concert-2026.mkv", "Done", "done", 1, 0, 0, "null", true),
+                t("Made.Up.Film.2024.1080p.mkv", "Paused", "paused", 0.62, 0, 0, "null", false),
+                t("broken-release", "Error", "error", 0.03, 0, 0, "null", false),
+                t("Somewhere.Else.2026", "Downloading", "downloading", 0.1, 1000, 0, "99", false) };
+            return "ok {\"count\":" + items.Length + ",\"torrents\":[" + string.Join(",", items) + "]}";
+        }
+
         static TidyLog FakeMirrorLog()
         {
             var l = new TidyLog { Title = "Mirrored hallow-files to hallow-files", WhenUtc = AutoClean.Stamp(T0.ToUniversalTime()) };
@@ -583,7 +683,7 @@ namespace HallowFiles
             else switch (e.Ext)
                 {
                     case ".jpg": case ".png": icon = "image"; col = "#5BB8F0"; break;
-                    case ".mp4": icon = "film"; col = "#B07CF0"; break;
+                    case ".mp4": case ".mkv": icon = "film"; col = "#B07CF0"; break;
                     case ".zip": icon = "file-zipper"; col = "#E8B84A"; break;
                     case ".md": case ".txt": case ".json": case ".pdf": icon = "file-lines"; col = e.Ext == ".pdf" ? "#E0565F" : "#9AA7C0"; break;
                     case ".ps1": case ".cs": icon = "code"; col = "#5BC8A0"; break;

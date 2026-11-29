@@ -111,6 +111,22 @@ namespace HallowFiles
         // 1.7: the Tags column (names - your own or the colour's) and its sort key
         public string TagText { get { var t = TagNames; return t == null ? "" : string.Join(", ", t.Select(TagColors.Name)); } }
         public int TagSort { get { return TagColors.SortKey(TagNames); } }
+        // 1.8: the date group this entry is in (worked out by its folder before each date sort - see DateGroups)
+        public int GroupRank;
+        // 1.8: Hallow Torrents' state for this file / folder (a torrent's top-level item; null = not a torrent's, or Torrents isn't running)
+        public TorrentItem Torrent;
+        public void SetTorrent(TorrentItem t)
+        {
+            bool same = TorrentItem.Same(Torrent, t); Torrent = t; if (same) return;
+            foreach (var p in new[] { "TorrentText", "TorrentGeo", "TorrentBrush", "TorrentTip", "TorrentVis", "TorrentPct" }) Raise(p);
+        }
+        public string TorrentText { get { return Torrent == null ? "" : Torrent.Text; } }
+        public string TorrentPct { get { return Torrent == null ? "" : Torrent.Pct; } }
+        public Geometry TorrentGeo { get { return Torrent == null ? null : Icons.Get(Torrent.Icon); } }
+        public Brush TorrentBrush { get { return Torrent == null ? null : Torrent.Brush; } }
+        public string TorrentTip { get { return Torrent == null ? null : Torrent.Tip; } }
+        public System.Windows.Visibility TorrentVis { get { return Torrent == null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible; } }
+        public int TorrentSort { get { return Torrent == null ? int.MaxValue : Torrent.SortKey; } }
     }
 
     public static class Fmt
@@ -210,7 +226,10 @@ namespace HallowFiles
 
     public static class Sorter
     {
-        public static Comparison<FileEntry> For(string key, bool desc, bool foldersFirst)
+        public static Comparison<FileEntry> For(string key, bool desc, bool foldersFirst) { return For(key, desc, foldersFirst, false); }
+        // 1.8: grouped = by date group first (FileEntry.GroupRank, the newest group first when descending), then folders on top if asked,
+        // then the column - so "Keep folders on top: Always" keeps them on top inside each date group
+        public static Comparison<FileEntry> For(string key, bool desc, bool foldersFirst, bool grouped)
         {
             Comparison<FileEntry> k;
             switch (key)
@@ -225,10 +244,12 @@ namespace HallowFiles
                 case "folder": k = (a, b) => Natural.Compare(a.RelFolder, b.RelFolder); break;
                 case "git": k = (a, b) => string.CompareOrdinal(a.Git ?? "", b.Git ?? ""); break;
                 case "tags": k = (a, b) => a.TagSort.CompareTo(b.TagSort); break;   // 1.7: by colour order, untagged last
+                case "torrent": k = (a, b) => a.TorrentSort.CompareTo(b.TorrentSort); break;   // 1.8: Hallow Torrents' state
                 default: k = null; break;
             }
             return (a, b) =>
             {
+                if (grouped && a.GroupRank != b.GroupRank) return desc ? a.GroupRank.CompareTo(b.GroupRank) : b.GroupRank.CompareTo(a.GroupRank);
                 if (foldersFirst && a.IsDir != b.IsDir) return a.IsDir ? -1 : 1;
                 int c = k == null ? 0 : k(a, b);
                 if (c == 0) c = Natural.Compare(a.Name, b.Name);
@@ -319,6 +340,7 @@ namespace HallowFiles
         List<FileEntry> all = new List<FileEntry>();
         Dictionary<string, FileEntry> byName = new Dictionary<string, FileEntry>(StringComparer.OrdinalIgnoreCase);
         public string Sort = "name"; public bool Desc; public bool ShowHidden; public bool SpaceMode;
+        public string FoldersOnTop = FolderOrder.Auto; public bool GroupDates = true;   // 1.8 (the tab's choices)
         string filter = ""; Regex filterRx; string filterTag;
         public bool Loading { get; private set; }
         public string Error { get; private set; }
@@ -342,7 +364,14 @@ namespace HallowFiles
         }
         public bool IsVirtual { get { return Kind != "fs"; } }
         // folders before files - except in "What's using space" and the Recycle Bin (1.4: "biggest first" means biggest, folders or not)
-        public bool FoldersFirst { get { return !SpaceMode && Kind != "recycle"; } }
+        // 1.8: and only when "Keep folders on top" says so (Automatic: not when sorting by a date, like Explorer)
+        public bool FoldersFirst { get { return !SpaceMode && Kind != "recycle" && FolderOrder.KeepFolders(FoldersOnTop, Sort); } }
+        // 1.8: date groups (Today, Yesterday, ...) when sorting by Date modified / Date created and "Group by date" is on
+        public bool Grouped { get { return GroupDates && !SpaceMode && FolderOrder.IsDateKey(Sort); } }
+        public DateGroups Groups { get; private set; }
+        DateGroups FreshGroups() { if (Groups == null || Groups.Stale) Groups = DateGroups.Current(); return Groups; }
+        static void RankAll(List<FileEntry> list, DateGroups g, bool created) { if (g == null) return; foreach (var e in list) e.GroupRank = g.Rank(created ? e.Created : e.Modified); }
+        public Comparison<FileEntry> Cmp() { return Sorter.For(Sort, Desc, FoldersFirst, Grouped); }
         public int TotalCount { get { return all.Count(e => Visible(e)); } }
         public IEnumerable<FileEntry> All { get { return all; } }
         public string Filter { get { return filter; } set { SetFilter(value); } }
@@ -378,7 +407,7 @@ namespace HallowFiles
             all.Clear(); byName.Clear(); View.ResetTo(new List<FileEntry>());
             Loading = true; Error = null; FirstBatchMs = FullMs = -1; clock = Stopwatch.StartNew(); lastRebuild = DateTime.MinValue;
             Fire();
-            var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = FoldersFirst;
+            var path = Path; var sortKey = Sort; var desc = Desc; var foldersFirst = FoldersFirst; var groups = Grouped ? FreshGroups() : null; bool created = Sort == "created";
             if (Kind == "mtp" && !IsSearch)
             {
                 // 1.3: a phone / camera folder - rows show up as the device answers (it can be slow); no watcher
@@ -397,8 +426,8 @@ namespace HallowFiles
                     if (stop.IsCancellationRequested) return;
                     var dict = new Dictionary<string, FileEntry>(acc.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(acc.Count);
                     foreach (var e in acc) if (!dict.ContainsKey(e.Name)) { dict[e.Name] = e; unique.Add(e); }
-                    try { unique.Sort(Sorter.For(sortKey, desc, foldersFirst)); } catch { }
-                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) DoneSorted(unique, dict, sortKey, desc, foldersFirst, err); }), DispatcherPriority.Normal);
+                    try { RankAll(unique, groups, created); unique.Sort(Sorter.For(sortKey, desc, foldersFirst, groups != null)); } catch { }
+                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) DoneSorted(unique, dict, sortKey, desc, foldersFirst, groups != null, err); }), DispatcherPriority.Normal);
                 }) { IsBackground = true, Name = "list phone" };
                 mt.Start();
                 return;
@@ -414,8 +443,8 @@ namespace HallowFiles
                     if (got == null) got = new List<FileEntry>();
                     var dict = new Dictionary<string, FileEntry>(got.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(got.Count);
                     foreach (var e in got) { var key = kind == "recycle" ? e.Name + "\u0001" + e.Tag : e.Name; if (!dict.ContainsKey(key)) { dict[key] = e; unique.Add(e); } }
-                    try { unique.Sort(Sorter.For(sortKey, desc, foldersFirst)); } catch { }
-                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { FirstBatchMs = clock.Elapsed.TotalMilliseconds; DoneSorted(unique, dict, sortKey, desc, foldersFirst, err); } }), DispatcherPriority.Normal);
+                    try { RankAll(unique, groups, created); unique.Sort(Sorter.For(sortKey, desc, foldersFirst, groups != null)); } catch { }
+                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { FirstBatchMs = clock.Elapsed.TotalMilliseconds; DoneSorted(unique, dict, sortKey, desc, foldersFirst, groups != null, err); } }), DispatcherPriority.Normal);
                 }) { IsBackground = true, Name = "list " + kind };
                 vt.SetApartmentState(ApartmentState.STA); vt.Start();
                 return;
@@ -443,18 +472,18 @@ namespace HallowFiles
                 if (stop.IsCancellationRequested) return;
                 var dict = new Dictionary<string, FileEntry>(acc.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(acc.Count);
                 foreach (var e in acc) if (!dict.ContainsKey(e.Name)) { dict[e.Name] = e; unique.Add(e); }
-                try { unique.Sort(Sorter.For(sortKey, desc, foldersFirst)); } catch { }
-                ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) DoneSorted(unique, dict, sortKey, desc, foldersFirst, err); }), DispatcherPriority.Normal);
+                try { RankAll(unique, groups, created); unique.Sort(Sorter.For(sortKey, desc, foldersFirst, groups != null)); } catch { }
+                ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) DoneSorted(unique, dict, sortKey, desc, foldersFirst, groups != null, err); }), DispatcherPriority.Normal);
             }) { IsBackground = true, Name = "list folder" };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
         }
-        void DoneSorted(List<FileEntry> sorted, Dictionary<string, FileEntry> dict, string sortKey, bool desc, bool foldersFirst, string err)
+        void DoneSorted(List<FileEntry> sorted, Dictionary<string, FileEntry> dict, string sortKey, bool desc, bool foldersFirst, bool grouped, string err)
         {
             // entries that came in through AddBatch are the same objects (the batches were copies of the walker's lists)
             all = sorted; byName = dict;
             Loading = false; Error = err; FullMs = clock.Elapsed.TotalMilliseconds;
-            if (sortKey != Sort || desc != Desc || foldersFirst != FoldersFirst) Rebuild();
+            if (sortKey != Sort || desc != Desc || foldersFirst != FoldersFirst || grouped != Grouped || (grouped && Groups != null && Groups.Stale)) Rebuild();
             else
             {
                 var list = new List<FileEntry>(sorted.Count);
@@ -523,7 +552,8 @@ namespace HallowFiles
         {
             var list = new List<FileEntry>(all.Count);
             foreach (var e in all) if (Passes(e)) list.Add(e);
-            list.Sort(Sorter.For(Sort, Desc, FoldersFirst));
+            if (Grouped) RankAll(list, FreshGroups(), Sort == "created");
+            list.Sort(Cmp());
             lastRebuild = DateTime.UtcNow;
             View.ResetTo(list);
             var h = ViewReset; if (h != null) h();
@@ -573,8 +603,9 @@ namespace HallowFiles
         // name -> what's there now (null = gone). Small batches change the view in place; big ones rebuild it.
         public void Apply(List<KeyValuePair<string, FileEntry>> changes)
         {
-            var cmp = Sorter.For(Sort, Desc, FoldersFirst);
-            bool rebuild = changes.Count > 400;
+            bool dayChanged = Grouped && (Groups == null || Groups.Stale);   // 1.8: a new day - every entry may change group, so rebuild
+            var groups = Grouped ? FreshGroups() : null; bool created = Sort == "created"; var cmp = Cmp();
+            bool rebuild = changes.Count > 400 || dayChanged; bool added = false;
             foreach (var c in changes)
             {
                 FileEntry old; byName.TryGetValue(c.Key, out old);
@@ -590,13 +621,14 @@ namespace HallowFiles
                 }
                 if (old == null)
                 {
-                    byName[now.Name] = now; all.Add(now);
+                    byName[now.Name] = now; all.Add(now); added = true; if (groups != null) now.GroupRank = groups.Rank(created ? now.Created : now.Modified);
                     if (!rebuild && Passes(now)) { int i = View.Items.BinarySearch(now, Comparer<FileEntry>.Create(cmp)); View.InsertAt(i < 0 ? ~i : i, now); }
                     continue;
                 }
                 bool keyChange = (Sort == "date" && old.Modified != now.Modified) || (Sort == "size" && old.Size != now.Size) || old.Attr != now.Attr || old.Name != now.Name;
                 if (old.Name != now.Name) { byName.Remove(old.Name); old.RenameTo(now.Name); byName[now.Name] = old; }
                 old.Refresh(now.Attr, now.Size, now.Modified);
+                if (groups != null) { int r = groups.Rank(created ? old.Created : old.Modified); if (r != old.GroupRank) { old.GroupRank = r; keyChange = true; } }
                 if (keyChange && !rebuild)
                 {
                     int i = View.Items.IndexOf(old); if (i >= 0) View.RemoveAtIndex(i);
@@ -605,7 +637,9 @@ namespace HallowFiles
             }
             if (rebuild) Rebuild();
             Fire();
+            if (added) { var h = Added; if (h != null) h(); }
         }
+        public event Action Added;   // 1.8: something new showed up (Hallow Torrents may have started a download here)
         public FileEntry Find(string name) { FileEntry e; return name != null && byName.TryGetValue(name, out e) ? e : null; }
 
         public void Stop() { if (cts != null) { cts.Cancel(); cts = null; } }

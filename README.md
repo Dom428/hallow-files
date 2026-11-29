@@ -10,6 +10,28 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.8 - sorting by date like Explorer, Hallow Torrents status
+
+- **Folders first only when it makes sense**: sorted by **Date modified** or **Date created**, folders and files are mixed and ordered
+  by the date - today's downloads and today's folder together at the top, like Windows Explorer. Sorted by Name, Type, Size or any
+  other column, folders stay on top as before. **View > Keep folders on top**: *Automatic* (the default, as just described),
+  *Always* or *Never*. Size keeps folders on top in Automatic (their size is usually unknown; "What's using space" mixes them by size
+  as before).
+- **Date groups**: sorted by a date, the details view gets Explorer's headers - *Today, Yesterday, Earlier this week, Last week,
+  Earlier this month, Last month, Earlier this year*, then each earlier year (2025, 2024 ...) and *A long time ago* (more than 10
+  years back); *No date* for items without one. Click a header to fold it (the small count says how many are in it). Oldest first
+  turns the groups round. The week starts on your Windows region's first day of the week. **View > Group by date** turns them off.
+  Arrow keys, Shift-select and Ctrl+A go over the headers to the items; a folded group is skipped. Both panes, filters and search
+  results group the same way; the icons view keeps the same date order without headers. Folders with 100,000 items still only build
+  the rows on screen.
+- Both choices are remembered for the folder (with its view, sort and columns) and become the default for folders without their own.
+- **Hallow Torrents status** (needs Hallow Torrents 1.15): files and folders Hallow Torrents is downloading get a small badge -
+  an arrow with the percentage, a pause sign, a tick when completed or seeding, a warning on an error - with speed and time left in
+  the tooltip, and an optional **Torrent** column (right-click the column headers). Right-click one: *Pause / Resume in Hallow
+  Torrents*, *Show in Hallow Torrents*. Hallow Files only asks Torrents over its local pipe (this PC, your Windows user), every few
+  seconds while a folder with torrent items is open; the answer stays in memory - never in status.json or a log. When Torrents isn't
+  running there are simply no badges. Settings > **Show Hallow Torrents status** (on).
+
 ## What's new in 1.7.2
 
 - Update prompts show the full version number (e.g. v1.4.1).

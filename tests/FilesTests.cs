@@ -75,6 +75,7 @@ namespace HallowFiles.Tests
                 New14();   // tests\FilesTests14.cs (1.4: the Recycle Bin, on a fake bin)
                 New16();   // tests\FilesTests16.cs (1.6: Tidy up, on a made-up PC and a fake bin)
                 New17();   // tests\FilesTests17.cs (1.7: Extract to, tag names / Tags column, mirror on a fake bin, network locations)
+                New18();   // tests\FilesTests18.cs (1.8: date sorting like Explorer, date groups, Hallow Torrents badges on a FAKE Torrents pipe)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

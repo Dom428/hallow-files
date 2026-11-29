@@ -28,7 +28,7 @@ namespace HallowFiles
         public static string PipeName(string app)
         {
             var n = "HallowFamily." + app + "." + Environment.UserName;
-            if (app == "Files" && Paths.TestMode) n += ".test" + (Paths.TestDir.ToLowerInvariant().GetHashCode() & 0x7FFFFFFF);
+            if ((app == "Files" || app == "Torrents") && Paths.TestMode) n += ".test" + (Paths.TestDir.ToLowerInvariant().GetHashCode() & 0x7FFFFFFF);   // 1.8: tests talk to a fake Torrents, never the real one
             return n;
         }
 

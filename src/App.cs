@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.7.2.0")]
-[assembly: AssemblyFileVersion("1.7.2.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.7.2";
+        public const string Version = "1.8";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -56,6 +56,8 @@ namespace HallowFiles
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "tidy") { Snaps.Tidy16(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v17": just the 1.7 views (zip Extract to, tags column, compare / mirror, network locations)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v17") { Snaps.V17(sa, args[si + 1]); return 0; }
+                // "--snap <folder> --only v18": just the 1.8 views (date groups, Keep folders on top, the View menu, Hallow Torrents badges)
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v18") { Snaps.V18(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
             var folder = args.FirstOrDefault(a => !a.StartsWith("--"));
@@ -144,7 +146,21 @@ namespace HallowFiles
             Searcher.TagSource = (tag, root) => Tags.Tagged(tag, root);
             Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
             Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
+            Torrents = new TorrentWatch(this, ui);   // 1.8: Hallow Torrents' badges (asks its pipe only while a folder with torrent items is shown)
         }
+        public TorrentWatch Torrents;
+        // 1.8: "Keep folders on top" / "Group by date" changed - every pane in every window follows
+        public void ListPrefsChanged() { foreach (var w in AllWindows()) foreach (var p in w.Panes) p.ApplyListPrefs(); }
+        // the open windows (also ones made without Show - tests, --snap)
+        public IEnumerable<MainWindow> AllWindows()
+        {
+            var seen = new List<MainWindow>(Windows);
+            var app = Application.Current;
+            if (app != null) foreach (var w in app.Windows.OfType<MainWindow>()) if (!seen.Contains(w)) seen.Add(w);
+            return seen;
+        }
+        // 1.8: "Show Hallow Torrents status" on / off
+        public void SetShowTorrents(bool on) { S.ShowTorrents = on; S.Save(); if (on) Torrents.Kick(); else { Torrents.Clear(); Torrents.Stop(); } }
         DispatcherTimer settingsSoon;
         public void SaveSettingsSoon()
         {
@@ -773,6 +789,7 @@ namespace HallowFiles
             if (exiting) return; exiting = true;
             if (Windows.Count > 0) SaveSessionNow();
             foreach (var j in Jobs.ToList()) j.Cancel();
+            Torrents.Stop();
             try { WriteStatusNow(); } catch { }
             Family.Stopping = true;
             // a copy still running (Windows' own dialog may be up): wait for it, then go
