@@ -237,27 +237,54 @@ namespace HallowFiles
             this.w = w; this.c = c;
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto; HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
             Content = sp; Rebuild();
-            Action re = () => Rebuild(); c.TagCountsChanged += re; c.WorkspacesChanged += re; Unloaded += (s, e) => { c.TagCountsChanged -= re; c.WorkspacesChanged -= re; };   // 1.2: the TAGS counts; 1.3: WORKSPACES
+            Action re = () => Rebuild(); c.TagCountsChanged += re; c.WorkspacesChanged += re; c.NetPlacesChanged += re; Unloaded += (s, e) => { c.TagCountsChanged -= re; c.WorkspacesChanged -= re; c.NetPlacesChanged -= re; };   // 1.2: the TAGS counts; 1.3: WORKSPACES; 1.7: NETWORK
         }
         public void Rebuild()
         {
-            sp.Children.Clear(); rows.Clear();
-            places = Places.All();
+            sp.Children.Clear(); rows.Clear(); barHosts.Clear();
+            places = Places.Ordered(Places.All());   // 1.7: network places together, after drives and phones
             string group = null;
             foreach (var p in places)
             {
                 if (p.Group != group && p.Group != "home" && p.Group != "folders")
                 {
-                    var h = Ui.Label(p.Group == "drives" ? "DRIVES" : p.Group == "devices" ? "PHONES AND CAMERAS" : "NETWORK"); h.Margin = new Thickness(12, 18, 0, 6); sp.Children.Add(h);
+                    if (p.Group == "network") sp.Children.Add(NetHead());
+                    else { var h = Ui.Label(p.Group == "drives" ? "DRIVES" : "PHONES AND CAMERAS"); h.Margin = new Thickness(12, 18, 0, 6); sp.Children.Add(h); }
                 }
                 if (p.Group == "folders" && group == "home") sp.Children.Add(new Border { Height = 10 });   // 1.5: space, not a line
                 group = p.Group;
                 sp.Children.Add(Row(p));
             }
+            if (!places.Any(p => p.Group == "network")) { sp.Children.Add(NetHead()); var hint = Ui.Small("Add a shared folder (\\\\server\\share) with +."); hint.Margin = new Thickness(12, 0, 8, 4); sp.Children.Add(hint); }
             if (!Snap.On) Places.FillSpace(places, () => Dispatcher.BeginInvoke(new Action(UpdateBars)));
             UpdateBars();
             AddTags();
             AddWorkspaces();
+        }
+        // 1.7: NETWORK with a + (add a network location)
+        FrameworkElement NetHead()
+        {
+            var head = new DockPanel { Margin = new Thickness(12, 18, 4, 6) };
+            var add = new Button { Style = Ui.St("Flat"), Padding = new Thickness(5, 2, 5, 2), Content = Icons.Make("plus", 10, Ui.Res("Muted")), ToolTip = "Add a network location (a shared folder or a mapped drive)" };
+            add.Click += (s, e) => w.AddNetworkLocation();
+            DockPanel.SetDock(add, Dock.Right); head.Children.Add(add);
+            var lbl = Ui.Label("NETWORK"); lbl.Margin = new Thickness(0); lbl.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(lbl);
+            return head;
+        }
+        // 1.7: right-click on a location you added: open, connect (Windows asks for the password), rename, remove - nothing is
+        // looked at on the network until you choose
+        ContextMenu NetMenu(Place p)
+        {
+            var path = p.Path; var m = new ContextMenu();
+            Func<string, string, Action, MenuItem> mi = (text, icon, a) => { var x = new MenuItem { Header = text, Icon = Icons.Make(icon, 12, Ui.Res("Muted")) }; x.Click += (s, e) => a(); return x; };
+            m.Items.Add(mi("Open", "folder-open", () => w.ActivePane.Navigate(path)));
+            m.Items.Add(mi("Open in new tab", "plus", () => w.ActivePane.NewTab(path, true)));
+            m.Items.Add(mi("Connect (Windows asks for a password if it needs one)", "link", () => c.ConnectNetPlace(path, w)));
+            m.Items.Add(mi("Copy path", "copy", () => { if (!Paths.TestMode && !Snap.On) try { Clipboard.SetText(path); } catch { } }));
+            m.Items.Add(new Separator());
+            m.Items.Add(mi("Rename...", "pen", () => { var n = TextPrompt.Ask(w, "Rename network location - Hallow Files", "A NAME FOR " + path.ToUpperInvariant(), p.Name, "Rename"); if (n != null) c.RenameNetPlace(path, n); }));
+            m.Items.Add(mi("Remove from the sidebar", "xmark", () => c.RemoveNetPlace(path)));
+            return m;
         }
         // 1.3: saved sets of tabs - a click opens one in this window; right-click updates or deletes it
         void AddWorkspaces()
@@ -303,6 +330,13 @@ namespace HallowFiles
                 b.Child = d;
                 b.MouseEnter += (s, e) => b.Background = Ui.Res("HoverBg"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
                 b.MouseLeftButtonUp += (s, e) => w.ShowTag(tag);
+                // 1.7: rename it, or filter the open folder by it
+                var menu = new ContextMenu();
+                var show = new MenuItem { Header = "Show everything tagged " + TagColors.Name(tag), Icon = Icons.Make("tags", 12, Ui.Res("Muted")) }; show.Click += (s, e) => w.ShowTag(tag);
+                var filt = new MenuItem { Header = "Filter this folder by it", Icon = Icons.Make("filter", 12, Ui.Res("Muted")) }; filt.Click += (s, e) => w.FilterByTag(w.ActivePane, tag);
+                var ren = new MenuItem { Header = "Rename...", Icon = Icons.Make("pen", 12, Ui.Res("Muted")) }; ren.Click += (s, e) => w.RenameTagAsk(tag);
+                menu.Items.Add(show); menu.Items.Add(filt); menu.Items.Add(ren); b.ContextMenu = menu;
+                b.ToolTip = "Show everything tagged " + TagColors.Name(tag) + "\nRight-click: filter this folder, rename";
                 sp.Children.Add(b);
             }
         }
@@ -322,7 +356,8 @@ namespace HallowFiles
             b.MouseLeave += (s, e) => b.Background = IsCurrent(p.Path) ? Ui.Res("SelBg") : Brushes.Transparent;
             b.MouseLeftButtonUp += (s, e) => { var pane = w.ActivePane; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) pane.NewTab(p.Path, true); else pane.Navigate(p.Path); };
             b.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) w.ActivePane.NewTab(p.Path, true); };
-            b.MouseRightButtonUp += (s, e) => { if (p.Path != null && Directory.Exists(p.Path)) w.ShowItemMenu(Path.GetDirectoryName(p.Path.TrimEnd('\\')) ?? p.Path, new List<string> { p.Path }); e.Handled = true; };
+            if (p.Saved) { b.ToolTip = p.Path + "\nAdded by you - right-click: connect, rename, remove"; b.ContextMenu = NetMenu(p); }   // 1.7
+            else b.MouseRightButtonUp += (s, e) => { if (p.Path != null && Directory.Exists(p.Path)) w.ShowItemMenu(Path.GetDirectoryName(p.Path.TrimEnd('\\')) ?? p.Path, new List<string> { p.Path }); e.Handled = true; };
             b.DragOver += (s, e) => { e.Effects = p.Path == null || dev || bin ? DragDropEffects.None : Drag.Effect(e.Data, p.Path, e.KeyStates, e.AllowedEffects); e.Handled = true; };
             b.Drop += (s, e) => { if (p.Path != null && !dev && !bin) Drag.DropOn(w.ActivePane, p.Path, e); };
             rows.Add(new KeyValuePair<Border, string>(b, p.Path));

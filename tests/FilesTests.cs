@@ -74,6 +74,7 @@ namespace HallowFiles.Tests
                 New13();   // tests\FilesTests13.cs (1.3)
                 New14();   // tests\FilesTests14.cs (1.4: the Recycle Bin, on a fake bin)
                 New16();   // tests\FilesTests16.cs (1.6: Tidy up, on a made-up PC and a fake bin)
+                New17();   // tests\FilesTests17.cs (1.7: Extract to, tag names / Tags column, mirror on a fake bin, network locations)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

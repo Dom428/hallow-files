@@ -61,6 +61,12 @@ namespace HallowFiles
         {
             return T("<Grid Background=\"Transparent\" ToolTip=\"{Binding StatusText}\" Margin=\"4,0\"><Path Data=\"{Binding StatusGeo}\" Fill=\"{Binding StatusBrush}\" Stretch=\"Uniform\" Width=\"13\" Height=\"13\" HorizontalAlignment=\"Left\" VerticalAlignment=\"Center\"/></Grid>");
         }
+        // 1.7: the Tags column - the dots and the tags' names
+        public static DataTemplate TagCell()
+        {
+            return T("<DockPanel Margin=\"4,0\" ToolTip=\"{Binding TagText}\">" + Dots.Replace("{0}", "DockPanel.Dock=\"Left\" VerticalAlignment=\"Center\" Margin=\"0,0,4,0\"") +
+                "<TextBlock Text=\"{Binding TagText}\" TextTrimming=\"CharacterEllipsis\" Foreground=\"{DynamicResource Muted}\" VerticalAlignment=\"Center\"/></DockPanel>");
+        }
         // 1.3: the Git badge
         public static DataTemplate GitCell()
         {
@@ -184,6 +190,7 @@ namespace HallowFiles
             grid.ColumnHeaderContainerStyle = Ui.St("ColHead");
             nameCol = Col("Name", "name", 320, Templates.NameCell());
             cols["git"] = Col("Git", "git", 46, Templates.GitCell());
+            cols["tags"] = Col("Tags", "tags", 150, Templates.TagCell());   // 1.7
             cols["status"] = Col("Status", "status", 58, Templates.StatusCell());
             cols["date"] = Col("Date modified", "date", 150, Templates.TextCell("DateText", true, false));
             cols["created"] = Col("Date created", "created", 150, Templates.TextCell("CreatedText", true, false));
@@ -264,7 +271,7 @@ namespace HallowFiles
             bool search = grid.Columns.Contains(folderCol), share = grid.Columns.Contains(shareCol);
             double fixedW = (search ? folderCol.Width : 0) + (share ? shareCol.Width : 0);
             var keep = shown.ToList();
-            foreach (var drop in new[] { "created", "dims", "duration", "type", "status", "git", "date" })
+            foreach (var drop in new[] { "created", "dims", "duration", "type", "tags", "status", "git", "date" })
             {
                 if (room - fixedW - keep.Sum(k => cols[k].Width) >= 170) break;
                 keep.Remove(drop);
@@ -617,6 +624,7 @@ namespace HallowFiles
                 string arc, inner; ZipPath.Split(t.Loc.Path, out arc, out inner);
                 var ext = arc == null ? ".zip" : System.IO.Path.GetExtension(arc).ToLowerInvariant();
                 icn = "file-zipper"; msg = ext == ".zip" ? "Inside a zip - read only. Open, preview or copy files out; changes need extracting first." : "Inside a " + ext.TrimStart('.') + " archive (through 7-Zip) - read only. Open, preview or copy files out.";
+                btns.Children.Add(btn("folder-open", "Extract to...", "Unpack the selection (or everything) into a folder you choose", () => w.ExtractTo(this, null)));   // 1.7
                 btns.Children.Add(btn("box-open", "Extract all", "Unpack everything into a new folder next to the archive", () => w.ExtractAll(this, false)));
             }
             else if (kind == "mtp")

@@ -1,9 +1,21 @@
-HALLOW FILES 1.6 - a faster file manager for Windows 11
+HALLOW FILES 1.7 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.7
+- Zips: "Extract to..." puts the files you picked (or everything) into a folder you choose. Zips stay read only - Hallow Files
+  never changes one; open, preview, copy files out or extract them.
+- Tags: give the colours your own names (right-click a tag in the sidebar > Rename, e.g. Red = "Urgent"). A Tags column
+  (right-click the column headers) that sorts by tag; filter a folder with tag:urgent or right-click a tag > Filter this folder.
+- Compare folders: filters (only left, only right, changed, same) and Mirror - make one side exactly like the other. You see a
+  summary first; extra files and the old copies of replaced files go to the Recycle Bin (never deleted for good - anything that
+  can't go there is skipped and listed), and Undo puts everything back.
+- Network: the + next to NETWORK in the sidebar adds a shared folder (\\server\share) or a mapped drive. Only the path and a name
+  are kept - if it needs a password, Windows asks and remembers it (right-click > Connect). "Map network drive" opens Windows'
+  own window. FTP and SFTP aren't supported.
 
 NEW IN 1.6 - TIDY UP
 - Tidy up (More > Tidy up..., the card on Home, or the "Tidy up..." bar above a crowded Downloads / Desktop) only SUGGESTS.

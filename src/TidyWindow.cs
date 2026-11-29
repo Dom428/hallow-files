@@ -397,15 +397,17 @@ namespace HallowFiles
     public class TidyConfirm : Window
     {
         public readonly List<string> Lines;
-        public TidyConfirm(string heading, List<string> lines, string note, string okText, Window owner)
+        public TidyConfirm(string heading, List<string> lines, string note, string okText, Window owner) : this(heading, lines, note, okText, owner, "Tidy up - Hallow Files", "broom") { }
+        // 1.7: also the folder mirror's summary (its own title and icon)
+        public TidyConfirm(string heading, List<string> lines, string note, string okText, Window owner, string title, string icon)
         {
             Lines = lines;
-            Title = "Tidy up - Hallow Files"; Width = 540; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
+            Title = title; Width = 540; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
             if (owner != null && owner.IsLoaded) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; } else WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Ui.Prepare(this);
             var sp = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var ic = Icons.Make("broom", 18, Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
+            var ic = Icons.Make(icon, 18, Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             var h = Ui.Heading(heading); h.TextWrapping = TextWrapping.Wrap; head.Children.Add(h);
             sp.Children.Add(head);
             var list = new StackPanel();

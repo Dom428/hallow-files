@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.6";
+        public const string Version = "1.7";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -54,6 +54,8 @@ namespace HallowFiles
                 // "--snap <folder> --only tidy": just the 1.6 Tidy up views (into <folder>\dark and \light)
                 int oi = Array.IndexOf(args, "--only");
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "tidy") { Snaps.Tidy16(sa, args[si + 1]); return 0; }
+                // "--snap <folder> --only v17": just the 1.7 views (zip Extract to, tags column, compare / mirror, network locations)
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v17") { Snaps.V17(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
             var folder = args.FirstOrDefault(a => !a.StartsWith("--"));
@@ -137,6 +139,8 @@ namespace HallowFiles
             Tags = new TagStore(snap ? null : Path.Combine(Paths.Dir, "tags.json"));
             if (!snap) Tags.Load();
             FileEntry.TagLookup = Tags.For;
+            TagColors.Custom = S.TagNames;   // 1.7: your own tag names
+            Places.Saved = () => S.NetPlaces;   // 1.7: network locations you added
             Searcher.TagSource = (tag, root) => Tags.Tagged(tag, root);
             Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
             Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
@@ -230,7 +234,7 @@ namespace HallowFiles
         }
         public TidyUndoResult UndoTidy(TidyLog log, Window owner)
         {
-            var r = Tidy.Undo(log, Bin, owner);
+            var r = Tidy.Undo(log, Bin, owner, log != null && log.Copied.Count > 0 ? TrashOf() : null);   // 1.7: a mirror's copies go to the Recycle Bin
             TidyLogs.Save(); TidyFire();
             Flash("rotate-left", r.Text(), 4);
             return r;
@@ -569,9 +573,67 @@ namespace HallowFiles
         void TagsChanged(List<string> paths)
         {
             var set = new HashSet<string>(paths.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
-            foreach (var w in Windows) foreach (var p in w.Panes) foreach (var t in p.Tabs) if (t.Model != null) foreach (var e in t.Model.All) if (set.Contains(e.FullPath.TrimEnd('\\'))) e.Raise("TagBrushes");
+            foreach (var w in Windows) foreach (var p in w.Panes) foreach (var t in p.Tabs) if (t.Model != null) foreach (var e in t.Model.All) if (set.Contains(e.FullPath.TrimEnd('\\'))) { e.Raise("TagBrushes"); e.Raise("TagText"); }
             var h = TagCountsChanged; if (h != null) h();
             WriteStatus(false);
+        }
+        // ================================================================ 1.7: network locations (paths and names only - Windows keeps passwords)
+        public event Action NetPlacesChanged;
+        void NetFire() { S.Save(); var h = NetPlacesChanged; if (h != null) h(); }
+        // null = added; else why not
+        public string AddNetPlace(string path, string name)
+        {
+            var why = NetLocations.Check(path); if (why != null) return why;
+            var p = NetLocations.Normalize(path);
+            if (S.NetPlaces.Any(n => string.Equals(n.Path.TrimEnd('\\'), p.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) return "That location is in the sidebar already.";
+            if (S.NetPlaces.Count >= 50) return "That's 50 network locations already - remove one first.";
+            var nm = string.IsNullOrWhiteSpace(name) ? NetLocations.DefaultName(p) : name.Trim();
+            S.NetPlaces.Add(new NetPlace { Path = p, Name = nm.Length > 60 ? nm.Substring(0, 60) : nm }); NetFire();
+            return null;
+        }
+        public bool RemoveNetPlace(string path) { if (S.NetPlaces.RemoveAll(n => string.Equals(n.Path, path, StringComparison.OrdinalIgnoreCase)) == 0) return false; NetFire(); return true; }
+        public bool RenameNetPlace(string path, string name)
+        {
+            var n = S.NetPlaces.FirstOrDefault(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)); if (n == null || string.IsNullOrWhiteSpace(name)) return false;
+            n.Name = name.Trim(); NetFire(); return true;
+        }
+        // after adding: is it there? (a worker thread, 5 s at most - never in tests or --snap, which never touch the network)
+        public void CheckNetPlaceSoon(string path)
+        {
+            if (SnapMode || Paths.TestMode) return;
+            NetLocations.Reachable(path, 5000, ok => ui.BeginInvoke(new Action(() =>
+            {
+                if (ok == true) Flash("network-wired", "Added " + Places.Pretty(path) + " to the sidebar.", 2.5);
+                else Flash("network-wired", "Added. It isn't reachable right now - if it needs a password, right-click it > Connect (Windows asks).", 5);
+            })));
+        }
+        // Windows' own dialogs: its credential prompt for a share, its Map Network Drive window (never in tests or --snap)
+        public void ConnectNetPlace(string path, Window owner)
+        {
+            if (SnapMode || Paths.TestMode) return;
+            var hwnd = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+            var err = NetLocations.Connect(hwnd, path);
+            if (err == null) { Flash("network-wired", "Connected to " + Places.Pretty(path) + ".", 2.5); var mw = owner as MainWindow; if (mw != null) mw.ActivePane.Navigate(path); }
+            else if (err.Length > 0) Flash("triangle-exclamation", err, 4);
+        }
+        public void MapNetworkDrive(Window owner)
+        {
+            if (SnapMode || Paths.TestMode) return;
+            var hwnd = owner == null ? IntPtr.Zero : new System.Windows.Interop.WindowInteropHelper(owner).Handle;
+            if (NetLocations.MapDriveDialog(hwnd)) NetFire();   // a new drive shows under DRIVES / NETWORK
+        }
+
+        // 1.7: your own name for a tag (null / the colour's name = back to the colour); kept in settings.json, tags.json is unchanged
+        public string RenameTag(string tag, string name)
+        {
+            tag = TagColors.Normalize(tag); if (tag == null) return "Unknown tag.";
+            var clean = TagColors.CleanName(name ?? "");
+            if (clean.Length == 0 || string.Equals(clean, TagColors.ColourName(tag), StringComparison.OrdinalIgnoreCase)) S.TagNames.Remove(tag);
+            else { var why = TagColors.RenameProblem(tag, clean); if (why != null) return why; S.TagNames[tag] = clean; }
+            TagColors.Custom = S.TagNames; S.Save();
+            foreach (var w in Windows) foreach (var p in w.Panes) foreach (var t in p.Tabs) if (t.Model != null) foreach (var e in t.Model.All) if (e.TagNames != null) e.Raise("TagText");
+            var h = TagCountsChanged; if (h != null) h();
+            return null;
         }
         public string SetTag(IList<string> paths, string tag, bool on) { var err = Tags.Set(paths, tag, on); if (err != null) Flash("tag", err, 3); return err; }
         // after changes made elsewhere: tags whose files moved are found by their ID (worker thread)

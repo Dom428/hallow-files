@@ -10,6 +10,53 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.7 - Extract to, tag names, folder mirror, network locations
+
+- **Zips (and 7z / rar with 7-Zip) - Extract to...**: browsing inside an archive like a folder has been there since 1.1 (open, preview,
+  quick look, copy files out, Extract all / here / to the other pane). New: **Extract to...** (the bar above an archive, right-click,
+  Ctrl+K) puts the selection - or, with nothing selected, the folder you're in inside the archive, or the whole archive - **straight
+  into a folder you choose**, through the same staging + `IFileOperation` copy as every extraction (Windows' "Replace or skip", undo
+  record, progress). Also on a `.zip` selected in a normal folder. **Archives stay read only**: Hallow Files never writes into a zip
+  (no adding, renaming or deleting inside one - extract, change, compress again). Rar / 7z still need 7-Zip installed (as in 1.3) -
+  no new dependency.
+- **Tags - your own names, a Tags column, filter by tag**: the seven colour tags (1.2) can be **renamed** (right-click a tag under TAGS
+  in the sidebar > Rename, or Ctrl+K "Rename tag ...") - Red can be "Urgent", Blue "Client". The colour stays the key, so `tags.json`
+  doesn't change; the names live in `settings.json` (`TagNames`), and typing the colour's own name puts it back. A **Tags column**
+  (right-click the column headers, or Ctrl+K "Tags column") shows the dots and names and **sorts by tag** (colour order, untagged
+  last); it remembers per folder like every column and steps aside in narrow panes. **Filter by tag**: `tag:urgent` or `tag:red` in
+  the filter box, right-click a tag > "Filter this folder by it", or Ctrl+K "Filter this folder: tagged ..."; clicking a tag in the
+  sidebar still shows everything with it. Tags are still Hallow's own data (`tags.json` by file ID) - nothing is written to the files.
+- **Compare folders - filters and Mirror**: the compare window (More > Compare folders, dual pane) gets quiet filter pills -
+  **Differences, Only left, Only right, Changed, Same, Everything** - and keeps **Copy newer to the right / left** (one-way, never
+  deletes). New: **Mirror...** > "Make the right match the left" (or the left match the right): new items are copied, changed files
+  are replaced (newer *or older* - the summary says how many are newer on the side being changed), a file where the other side has a
+  folder (or the other way round) is swapped, and items only the target side has are removed. **A summary first** (From / To, what's
+  copied, replaced and removed) and nothing happens without "Mirror". Then:
+  1. the extras **and the old copies of every file about to be replaced** go to the **Recycle Bin - and only there**: the same
+     removal layer as Tidy up (`IFileOperation` + `FOFX_RECYCLEONDELETE`, one item at a time, refusing anything Windows would delete
+     for good). Anything that can't go there - a network share (no Recycle Bin), too big, the bin turned off - is **skipped and
+     listed, and so is its replacement** (it's never overwritten instead);
+  2. the copies go in with Windows' copy engine (nothing is in the way any more, so there's no "Replace" question);
+  3. it's logged in Tidy up's history (`tidy-history.json`, last 20) as "Mirrored A to B" with **Undo** - in the window and in
+     Tidy up > History: the copies it made go to the Recycle Bin and what it recycled comes back through the bin's own Restore (the bin
+     is read before the copies go there, so a copy is never taken for the original). A copy that can't be removed stays, and then
+     the original it replaced stays in the bin (said, not overwritten).
+  With "Include subfolders" off only the top level is compared, so only the top level is mirrored (the summary says so).
+- **Network locations**: the **+** next to **NETWORK** in the sidebar (or Ctrl+K "Add a network location...") adds a shared folder
+  (`\\server\share\folder`; `smb://server/share` and `//server/share` are tidied into that) or a **mapped drive** (`Z:`). Hallow keeps
+  **only the path and a name** in `settings.json` (`NetPlaces`) - no user name, no password. If a share needs signing in,
+  right-click it > **Connect**: Windows' own credential prompt (`WNetAddConnection3` with `CONNECT_INTERACTIVE | CONNECT_PROMPT`), and
+  Windows remembers the password only if you tick its own box (Credential Manager). **Map network drive...** opens Windows' own Map
+  Network Drive window; the new drive then shows in the sidebar by itself. Right-click a location: Open, Open in new tab, Connect,
+  Copy path, Rename, Remove from the sidebar. Nothing is scanned or browsed for: a location is only looked at when you open it (and
+  once after adding, on a worker thread, at most 5 s, to say whether it answers). Network places are now grouped together under
+  NETWORK after the drives (a mapped drive used to sit between the local ones). `status.json` never names one.
+  **FTP / SFTP: not added**, on purpose - SFTP needs an SSH library (a new dependency); .NET's `FtpWebRequest` is plain-text FTP
+  (the password travels unencrypted), deprecated by Microsoft, and would mean Hallow storing passwords itself. Typing an `ftp://` /
+  `sftp://` address says so; Windows' own "Add a network location" wizard can still make an FTP shortcut (it opens in Explorer).
+- Tests: everything above on made-up data inside the test folder - a zip made there, a **fake** Recycle Bin for every mirror removal
+  and undo, made-up share names that are never looked up. `HallowFiles.exe --snap <folder> --only v17` draws just the 1.7 views.
+
 ## What's new in 1.6 - Tidy up
 
 **Tidy up** (More > Tidy up..., the TIDY UP card on Home, Ctrl+K, or the quiet "Tidy up..." bar above a crowded folder) only ever
@@ -289,8 +336,9 @@ How:
 - **Sidebar**: Home; Desktop, Downloads, Documents, Pictures, Music, Videos from `SHGetKnownFolderPath` (so OneDrive-redirected
   folders are where Windows says); **Hallow Captures** (Hallow Capture's save folder - its own setting, or
   `%USERPROFILE%\Hallow Captures` - shown when it exists); OneDrive; **drives** with free-space bars (red past 90%);
-  **network locations only as Windows lists them** (mapped drives and the Network Shortcuts folder - nothing is scanned or
-  browsed for). Drop files on a sidebar folder to copy / move them there; right-click shows its shell menu.
+  **network locations** as Windows lists them (mapped drives and the Network Shortcuts folder) plus the shares you add with the
+  **+** next to NETWORK (1.7) - nothing is scanned or browsed for. Drop files on a sidebar folder to copy / move them there;
+  right-click shows its shell menu (a location you added has its own: Connect, Rename, Remove).
 
 ### File operations (Windows' copy engine)
 - Copy, move, delete, rename and new folder all go through **`IFileOperation`** with `FOF_ALLOWUNDO` +
@@ -456,7 +504,7 @@ tests this is only ever exercised against a fake registry.
   only orders rows whose values have been read (rows that have been on screen).
 - **No Windows 11 compact context menu** - that menu isn't public API; Hallow Files shows the full menu ("Show more options").
   Modern packaged-app menu entries that only exist in the compact menu (some Store apps' `IExplorerCommand` items) may be missing.
-- **Columns**: Name, Status, Date modified, Date created, Type, Size, Dimensions, Duration (plus Folder in search results) - not
+- **Columns**: Name, Tags (1.7), Status, Date modified, Date created, Type, Size, Dimensions, Duration (plus Folder in search results) - not
   Explorer's full property list, and no grouping. View memory is per folder path (a renamed or moved folder starts fresh).
 - **Drops of virtual files** (Outlook attachments, items dragged out of a zip in Explorer, phone photos) aren't accepted - only
   real files (`CF_HDROP`). Pasting them works through the shell's own paste.
@@ -474,9 +522,21 @@ tests this is only ever exercised against a fake registry.
   without tags; some programs save by writing a new file and deleting the old one, which also drops the tag. Renames done in
   other apps are picked up when you open the tags (sidebar) or Hallow renames something, not instantly. FAT / exFAT drives give
   IDs that can change. Tags don't show in Explorer or other apps, and a tag view covers the folder the tagged items share (one
-  drive at a time when they're spread over several).
-- **Compare (1.2)** is by name, size and date (contents only when asked); it doesn't detect renames or moves, never deletes
-  "extra" files, and lists up to 200,000 items. "Copy newer" replaces older files only after Windows' own "Replace or skip".
+  drive at a time when they're spread over several). Your own tag names (1.7) are per PC (`settings.json`), seven at most - one per
+  colour; there are no free-form tags.
+- **Compare (1.2)** is by name, size and date (contents only when asked); it doesn't detect renames or moves, and lists up to
+  200,000 items. "Copy newer" never deletes and replaces older files only after Windows' own "Replace or skip".
+- **Mirror (1.7)** works from the last comparison (compare again if you changed things since); a file changed between the compare
+  and Mirror is still replaced as listed. It's one direction at a time (no two-way merge). Removals need a Recycle Bin, so on a
+  network share (which has none) nothing is removed or replaced - only new items are copied - and the skipped list says why. Undo
+  restores through the Recycle Bin, so it can only bring back what's still there; the copies Undo takes away also go to the Recycle
+  Bin (you may want to empty them later). Mirroring was tested on a fake Recycle Bin only (like Tidy up).
+- **Network locations (1.7)** are SMB shares and mapped drives only - no FTP, SFTP or WebDAV (see What's new). Hallow never stores a
+  password: a share that needs one shows an error until you Connect (Windows asks) or connect in Explorer. An unreachable share
+  can take Windows a while to give up on when you open it (the folder shows its error then). The Connect prompt and Map Network
+  Drive were never opened during development (tests can't reach them), only the path rules and the sidebar.
+- **Zips** (1.1 / 1.7): Extract to... goes straight into the folder you pick (no extra subfolder - name one in the picker if you
+  want one).
 - **Resize (1.2)** writes only what Windows has encoders for (JPG, PNG, BMP, TIFF, GIF - not WebP / HEIC / AVIF), keeps the first
   frame of animated GIFs, and doesn't copy camera / GPS metadata or colour profiles.
 - Not code-signed (like the rest of the family): SmartScreen may warn on first start.
@@ -484,7 +544,10 @@ tests this is only ever exercised against a fake registry.
 ## Privacy and safety
 
 - **tags.json** (1.2) holds each tagged item's path, file ID and colours, on this PC only; `status.json` has only a count
-  (`taggedItems`).
+  (`taggedItems`). Your tag names (1.7) are in `settings.json` (`TagNames`).
+- **Network locations** (1.7): `settings.json` (`NetPlaces`) keeps each one's path and name - never a user name or password;
+  passwords are Windows' own business (its prompt, its Credential Manager). `status.json` and the pipe never name a location.
+- **Mirror** (1.7) writes what it copied and recycled (paths) to `tidy-history.json` (last 20), on this PC only, for Undo.
 
 - Nothing leaves this PC. `status.json` and the pipe carry **counts only** (windows, tabs, dual-pane windows, operations
   running / done, undo steps, whether Hallow Find's index exists, whether it opens folders) - never a file name, folder or
@@ -506,7 +569,16 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 395 checks (1.4: `tests\FilesTests14.cs` - every Recycle Bin rule on a
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 591 checks (1.7: `tests\FilesTests17.cs` - Extract to... from a zip made in the
+  test folder (the selection, a whole subfolder, everything, a selected zip; a cancelled picker, a folder inside a zip and a missing
+  folder refused; the zip byte-for-byte unchanged); tag names (both names work in `tag:`, tags.json untouched, clashes refused, saved),
+  the Tags column, sorting and filtering by tag, the sidebar and palette; the compare filters; Mirror both ways on made-up folders -
+  the plan (new / changed / type clash / extras, nothing done twice), the summary, No changing nothing, copies through the real
+  `IFileOperation`, every removal into a **fake** Recycle Bin, no permanent delete, refusals skipped with their replacement, Undo
+  (copies to the bin, originals restored, not twice) and 1.6 history files; network locations - the path rules (FTP / SFTP / WebDAV,
+  user names, device paths, a server without a share, mapped drives through a fake drive check), settings, no password field, nothing
+  in `status.json`, the sidebar order, the dialog and the palette, with made-up share names that are never looked up, and 1.6 settings
+  files loading. 1.6: `tests\FilesTests16.cs` - Tidy up on a made-up PC and a fake bin. 1.4: `tests\FilesTests14.cs` - every Recycle Bin rule on a
   **fake** bin whose `$R` files and `$I` records (Windows' version-2 layout) are made in the test folder: the when / kind / size / from
   filters, the From choices, sorting by date deleted / size / original location in the view; the preview pane and quick look reading a
   fake `$R` text file, picture and folder - and that nothing was restored, the `$R` file is unchanged and no handle is left open;
@@ -544,7 +616,10 @@ tests this is only ever exercised against a fake registry.
   with the preview), the command palette, a .7z browsed through 7-Zip, the Git column, a video in the preview pane, the WORKSPACES /
   PHONES AND CAMERAS sidebar sections and the duplicates window; 1.4 adds the Recycle Bin with its bar (per-drive sizes, filters,
   sort, auto-clean note) and a deleted picture in the preview pane, the bin filtered, quick look on a deleted item, the palette's
-  Recycle Bin commands, the Undo last delete and big-delete confirmations, and the whole General settings page.
+  Recycle Bin commands, the Undo last delete and big-delete confirmations, and the whole General settings page; 1.6 adds Tidy up
+  (`tidy\`, or `--only tidy`); 1.7 adds `v17\` (or `--only v17`): the Tags column with your own tag names and a tag filter, the
+  sidebar's NETWORK with +, a zip's Extract to..., the compare filters, the mirror summary and result with Undo, and Add a network
+  location (also refusing SFTP) - dark / light, normal / narrow.
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws

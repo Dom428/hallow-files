@@ -182,7 +182,69 @@ namespace HallowFiles
                 }
             }
             Tidy16(app, Path.Combine(dir, "tidy"));   // 1.6
+            V17(app, Path.Combine(dir, "v17"));       // 1.7
             Console.WriteLine("Snapshots in " + dir);
+        }
+
+        // ---- 1.7: the Tags column with your own tag names and a tag filter, the sidebar's TAGS / NETWORK (with +), a zip's
+        // "Extract to...", the compare window's filters, the mirror summary and the result with Undo, and "Add a network location"
+        // (also refusing FTP) - dark and light, normal and narrow. Made-up folders, shares and results only: nothing is listed,
+        // copied, recycled or connected to.
+        public static void V17(Application app, string dir)
+        {
+            Places.FakeSource = () => { var l = FakePlaces(); Places.AddSaved(l); return l; };
+            ZipPath.FakeFile = p => string.Equals(p, Zip, StringComparison.OrdinalIgnoreCase);
+            foreach (var light in new[] { false, true })
+            {
+                Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
+                var od = Path.Combine(dir, light ? "light" : "dark");
+                foreach (var wide in new[] { true, false })
+                {
+                    var tag = wide ? "normal" : "narrow"; double W = wide ? 1280 : 640, H = wide ? 800 : 560;
+                    var c = Seeded();
+                    c.S.NetPlaces.Add(new NetPlace { Name = "photos on nas", Path = @"\\nas\photos" });
+                    c.S.NetPlaces.Add(new NetPlace { Name = "Studio projects", Path = @"\\office-pc\projects\2026" });
+                    c.S.TagNames["red"] = "Urgent"; c.S.TagNames["blue"] = "Client"; TagColors.Custom = c.S.TagNames;
+                    foreach (var kv in new Dictionary<string, string[]> { { "README.md", new[] { "red" } }, { "build.ps1", new[] { "blue", "green" } }, { "src", new[] { "yellow" } }, { "ROADMAP.md", new[] { "red", "purple" } }, { "HallowFiles.exe", new[] { "blue" } } }) c.Tags.AddFake(Path.Combine(Docs, kv.Key), kv.Value);
+                    // the Tags column (sorted by tag) + TAGS and NETWORK in the sidebar
+                    var w = Window(c, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); w.Panes[0].SetColumns(new List<string> { "tags", "date", "type", "size" }); w.Panes[0].SetSort("tags", false); Select(w.Panes[0], "README.md");
+                    Snap.Save(w, Path.Combine(od, "tags-column-" + tag + ".png"), W, H); w.ClosingForQuit = true; w.Close();
+                    // filtered by a tag (its own name works too: tag:urgent)
+                    w = Window(c, Docs, false, false, "details");
+                    Fill(w.Panes[0], Projects()); w.Panes[0].SetColumns(new List<string> { "tags", "date", "size" }); w.Panes[0].FilterBox.Text = "tag:urgent";
+                    Snap.Save(w, Path.Combine(od, "tag-filter-" + tag + ".png"), W, H); w.ClosingForQuit = true; w.Close();
+                    // a zip: read only, with Extract to...
+                    w = Window(c, Zip, false, false, "details");
+                    Fill(w.Panes[0], ZipEntries()); Select(w.Panes[0], "CHANGELOG.md");
+                    Snap.Save(w, Path.Combine(od, "zip-extract-to-" + tag + ".png"), W, H); w.ClosingForQuit = true; w.Close();
+                    // compare: filters, then the mirror summary, then the result with Undo
+                    double cwW = wide ? 940 : 640, cwH = wide ? 640 : 600;
+                    var cw = new CompareWindow(c, Docs, @"E:\Backup\hallow-files", null) { Sync = true };
+                    cw.Done(FakeCompare());
+                    Snap.Save(cw, Path.Combine(od, "compare-" + tag + ".png"), cwW, cwH);
+                    cw.SetFilter("changed");
+                    Snap.Save(cw, Path.Combine(od, "compare-changed-" + tag + ".png"), cwW, cwH);
+                    var mc = cw.MakeMirrorConfirm(true);
+                    Snap.Save(mc, Path.Combine(od, "mirror-confirm-" + tag + ".png"), wide ? 540 : 440, 0); mc.Close();
+                    cw.LastMirror = FakeMirrorLog(); cw.SetFilter("diff");
+                    Snap.Save(cw, Path.Combine(od, "compare-mirrored-" + tag + ".png"), cwW, cwH); cw.Close();
+                    // add a network location
+                    var nd = new NetPlaceDialog(c, null); nd.PathBox.Text = @"\\nas\photos\2026"; nd.NameBox.Text = "Photos 2026";
+                    Snap.Save(nd, Path.Combine(od, "add-network-" + tag + ".png"), wide ? 540 : 440, 0);
+                    nd.PathBox.Text = "sftp://files.example.com/home"; nd.Validate(true);
+                    Snap.Save(nd, Path.Combine(od, "add-network-ftp-" + tag + ".png"), wide ? 540 : 440, 0); nd.Close();
+                }
+            }
+            TagColors.Custom = new Dictionary<string, string>();
+            Console.WriteLine("1.7 snapshots in " + dir);
+        }
+        static TidyLog FakeMirrorLog()
+        {
+            var l = new TidyLog { Title = "Mirrored hallow-files to hallow-files", WhenUtc = AutoClean.Stamp(T0.ToUniversalTime()) };
+            foreach (var n in new[] { "src\\Compare.cs", "src\\Tags.cs", "tests\\FilesTests12.cs", "README.md", "src\\App.cs", "src\\Theme.xaml", "icon.png" }) l.Copied.Add(new TidyCopy { Path = @"E:\Backup\hallow-files\" + n });
+            foreach (var n in new[] { "README.md", "src\\App.cs", "src\\Theme.xaml", "icon.png", "notes.txt" }) l.Recycled.Add(new TidyRecycled { Path = @"E:\Backup\hallow-files\" + n, Size = 9000 });
+            return l;
         }
 
         // ---- 1.6: Tidy up - the suggestion bar, the preview (sort + junk), the confirmation, the result with Undo, the history and the

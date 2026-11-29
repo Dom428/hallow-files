@@ -31,8 +31,27 @@ namespace HallowFiles
         public static readonly string[] All = { "red", "orange", "yellow", "green", "blue", "purple", "grey" };
         static readonly Dictionary<string, string> hex = new Dictionary<string, string> { { "red", "#E5484D" }, { "orange", "#F08C2E" }, { "yellow", "#E8C547" }, { "green", "#46A758" }, { "blue", "#3E8BF5" }, { "purple", "#8E4EC6" }, { "grey", "#8B8D98" } };
         static readonly Dictionary<string, SolidColorBrush> brushes = new Dictionary<string, SolidColorBrush>();
-        public static string Name(string tag) { return string.IsNullOrEmpty(tag) ? "" : char.ToUpperInvariant(tag[0]) + tag.Substring(1); }
-        public static string Normalize(string s) { s = (s ?? "").Trim().ToLowerInvariant(); if (s == "gray") s = "grey"; return All.Contains(s) ? s : null; }
+        // 1.7: your own names ("red" -> "Urgent"), from settings.json; the colour stays the key, so tags.json never changes
+        public static Dictionary<string, string> Custom = new Dictionary<string, string>();
+        public static string ColourName(string tag) { return string.IsNullOrEmpty(tag) ? "" : char.ToUpperInvariant(tag[0]) + tag.Substring(1); }
+        public static string Name(string tag) { string n; return tag != null && Custom != null && Custom.TryGetValue(tag, out n) && !string.IsNullOrWhiteSpace(n) ? n : ColourName(tag); }
+        public static string Normalize(string s)
+        {
+            s = (s ?? "").Trim(); var low = s.ToLowerInvariant(); if (low == "gray") low = "grey";
+            if (All.Contains(low)) return low;
+            if (Custom != null) foreach (var kv in Custom) if (string.Equals(kv.Value, s, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+            return null;
+        }
+        public static string CleanName(string s) { s = (s ?? "").Trim().Replace(":", "").Replace("\t", " "); return s.Length > 24 ? s.Substring(0, 24).Trim() : s; }
+        // why a new name can't be used (null = fine): empty, or another tag's colour / name
+        public static string RenameProblem(string tag, string name)
+        {
+            var n = CleanName(name); if (n.Length == 0) return "Type a name.";
+            var hit = Normalize(n); if (hit != null && hit != tag) return "\"" + n + "\" is already the name of another tag.";
+            return null;
+        }
+        // the order tags sort in (the colour order); untagged last
+        public static int SortKey(List<string> tags) { if (tags == null || tags.Count == 0) return 999; return tags.Select(t => Array.IndexOf(All, t)).Min() * 10 + Math.Min(9, tags.Count - 1); }
         public static SolidColorBrush Brush(string tag)
         {
             SolidColorBrush b; if (brushes.TryGetValue(tag, out b)) return b;

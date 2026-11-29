@@ -108,6 +108,9 @@ namespace HallowFiles
         public static Func<string, List<string>> TagLookup;
         public List<string> TagNames { get { if (Virtual || TagLookup == null) return null; var t = TagLookup(FullPath); return t == null || t.Count == 0 ? null : t; } }
         public List<Brush> TagBrushes { get { var t = TagNames; return t == null ? null : t.Select(x => (Brush)TagColors.Brush(x)).ToList(); } }
+        // 1.7: the Tags column (names - your own or the colour's) and its sort key
+        public string TagText { get { var t = TagNames; return t == null ? "" : string.Join(", ", t.Select(TagColors.Name)); } }
+        public int TagSort { get { return TagColors.SortKey(TagNames); } }
     }
 
     public static class Fmt
@@ -127,6 +130,7 @@ namespace HallowFiles
             return d.ToString("d", CultureInfo.CurrentCulture) + " " + d.ToString("t", CultureInfo.CurrentCulture);
         }
         public static string Count(int n, string one) { return n.ToString("N0", CultureInfo.CurrentCulture) + " " + (n == 1 ? one : one + "s"); }
+        public static string Count(int n, string one, string many) { return n.ToString("N0", CultureInfo.CurrentCulture) + " " + (n == 1 ? one : many); }
     }
 
     // friendly type names ("Text Document"), one shell call per extension
@@ -220,6 +224,7 @@ namespace HallowFiles
                 case "type": k = (a, b) => string.Compare(a.TypeText, b.TypeText, StringComparison.CurrentCultureIgnoreCase); break;
                 case "folder": k = (a, b) => Natural.Compare(a.RelFolder, b.RelFolder); break;
                 case "git": k = (a, b) => string.CompareOrdinal(a.Git ?? "", b.Git ?? ""); break;
+                case "tags": k = (a, b) => a.TagSort.CompareTo(b.TagSort); break;   // 1.7: by colour order, untagged last
                 default: k = null; break;
             }
             return (a, b) =>

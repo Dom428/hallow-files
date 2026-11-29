@@ -1,7 +1,7 @@
 // Hallow Files - the sidebar's places: Home, Windows' known folders (SHGetKnownFolderPath, so OneDrive-redirected Desktop /
 // Documents / Pictures land where Windows says they are), OneDrive itself, the Hallow Captures folder (Hallow Capture's save
-// folder), drives with free space, and network locations - only what Windows already lists (mapped drives and the
-// "Network Shortcuts" folder). Nothing on the network is ever scanned or browsed for.
+// folder), drives with free space, and network locations - what Windows already lists (mapped drives and the "Network Shortcuts"
+// folder) plus, 1.7, the shares you add yourself (NetLocations.cs). Nothing on the network is ever scanned or browsed for.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +15,7 @@ namespace HallowFiles
     {
         public string Name, Path, Icon, Group;   // Group: home | folders | drives | devices (phones, 1.3) | network
         public long Free = -1, Total = -1; public string DriveType;
+        public bool Saved;   // 1.7: a network location you added (settings.json)
         public double UsedFraction { get { return Total > 0 && Free >= 0 ? 1.0 - (double)Free / Total : 0; } }
         public string SpaceText { get { return Total > 0 && Free >= 0 ? Fmt.Size(Free) + " free of " + Fmt.Size(Total) : ""; } }
     }
@@ -26,6 +27,7 @@ namespace HallowFiles
             Music = new Guid("4BD8D571-6D19-48D3-BE97-422220080E43"), Videos = new Guid("18989B1D-99B5-455B-841C-AB7C74E4DDFC"),
             NetHood = new Guid("C5ABBF53-E17F-4121-8900-86626FC2C973"), Profile = new Guid("5E6C858F-0E22-4760-9AFE-EA3317B67173");
         public static Func<List<Place>> FakeSource;   // --snap
+        public static Func<List<NetPlace>> Saved;     // 1.7: the network locations you added (settings.json)
 
         public static string Known(Guid g)
         {
@@ -100,7 +102,24 @@ namespace HallowFiles
                     }
             }
             catch { }
+            AddSaved(l);
             return l;
+        }
+        // 1.7: the ones you added, after what Windows lists (a path Windows already shows isn't listed twice) - never looked at here
+        public static void AddSaved(List<Place> l)
+        {
+            var saved = Saved == null ? null : Saved(); if (saved == null) return;
+            foreach (var n in saved.ToList())
+            {
+                if (n == null || n.Path == null || l.Any(x => x.Path != null && string.Equals(x.Path.TrimEnd('\\'), n.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) continue;
+                l.Add(new Place { Name = string.IsNullOrWhiteSpace(n.Name) ? NetLocations.DefaultName(n.Path) : n.Name, Path = n.Path, Icon = "network-wired", Group = "network", Saved = true });
+            }
+        }
+        // the sidebar's order: Home, folders, drives, phones, network (network drives used to sit between the local ones)
+        public static List<Place> Ordered(List<Place> l)
+        {
+            Func<Place, int> rank = p => p.Group == "home" ? 0 : p.Group == "folders" ? 1 : p.Group == "drives" ? 2 : p.Group == "devices" ? 3 : 4;
+            return l.Select((p, i) => new { p, i }).OrderBy(x => rank(x.p)).ThenBy(x => x.i).Select(x => x.p).ToList();
         }
         static bool SafeReady(DriveInfo d) { try { return d.IsReady; } catch { return false; } }
 

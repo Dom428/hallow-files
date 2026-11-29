@@ -107,6 +107,7 @@ namespace HallowFiles
     // ---------------------------------------------------------------- the log (Undo, history)
     [DataContract] public class TidyMove { [DataMember] public string From, To; }
     [DataContract] public class TidyRecycled { [DataMember] public string Path; [DataMember] public long Size; [DataMember] public bool IsDir; [DataMember] public string WhenUtc; }
+    [DataContract] public class TidyCopy { [DataMember] public string Path; [DataMember] public bool IsDir; }   // 1.7: a copy a mirror made
     [DataContract]
     public class TidyLog
     {
@@ -116,15 +117,17 @@ namespace HallowFiles
         [DataMember] public List<TidyRecycled> Recycled = new List<TidyRecycled>();
         [DataMember] public List<string> MadeFolders = new List<string>();
         [DataMember] public List<string> Skipped = new List<string>();   // "name - why"
-        [OnDeserializing] void D(StreamingContext c) { Moves = new List<TidyMove>(); Recycled = new List<TidyRecycled>(); MadeFolders = new List<string>(); Skipped = new List<string>(); }
+        [DataMember] public List<TidyCopy> Copied = new List<TidyCopy>();   // 1.7: what a folder mirror copied in (Undo sends these to the Recycle Bin)
+        [OnDeserializing] void D(StreamingContext c) { Moves = new List<TidyMove>(); Recycled = new List<TidyRecycled>(); MadeFolders = new List<string>(); Skipped = new List<string>(); Copied = new List<TidyCopy>(); }
         public long RecycledBytes { get { return Recycled.Sum(r => Math.Max(0, r.Size)); } }
         public int FolderCount { get { return Moves.Select(m => System.IO.Path.GetDirectoryName(m.To)).Distinct(StringComparer.OrdinalIgnoreCase).Count(); } }
         public DateTime When { get { DateTime t; return DateTime.TryParse(WhenUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) ? t : DateTime.MinValue; } }
-        public bool Empty { get { return Moves.Count == 0 && Recycled.Count == 0; } }
+        public bool Empty { get { return Moves.Count == 0 && Recycled.Count == 0 && (Copied == null || Copied.Count == 0); } }
         // "Moved 42 files into 5 folders · 1.8 GB to the Recycle Bin"
         public string Text()
         {
             var parts = new List<string>();
+            if (Copied != null && Copied.Count > 0) parts.Add("Copied " + Fmt.Count(Copied.Count, "item"));
             if (Moves.Count > 0) parts.Add("Moved " + Fmt.Count(Moves.Count, "file") + " into " + Fmt.Count(FolderCount, "folder"));
             if (Recycled.Count > 0) parts.Add((RecycledBytes > 0 ? Fmt.Size(RecycledBytes) : Fmt.Count(Recycled.Count, "item")) + " to the Recycle Bin");
             if (parts.Count == 0) parts.Add("Nothing was changed");
@@ -143,7 +146,7 @@ namespace HallowFiles
         public void Add(TidyLog l) { Items.Insert(0, l); if (Items.Count > Keep) Items.RemoveRange(Keep, Items.Count - Keep); }
         public TidyLog LastUndoable { get { return Items.FirstOrDefault(x => !x.Undone && !x.Empty); } }
     }
-    public class TidyUndoResult { public int MovedBack, Restored, Missing; public List<string> Problems = new List<string>(); public string Text() { var s = new List<string>(); if (MovedBack > 0) s.Add("moved " + Fmt.Count(MovedBack, "file") + " back"); if (Restored > 0) s.Add("restored " + Fmt.Count(Restored, "item") + " from the Recycle Bin"); var t = s.Count == 0 ? "Nothing to put back" : "Undone: " + string.Join(", ", s); if (Problems.Count > 0) t += " (" + Fmt.Count(Problems.Count, "item") + " couldn't be put back)"; return t + "."; } }
+    public class TidyUndoResult { public int MovedBack, Restored, Missing, Uncopied; public List<string> Problems = new List<string>(); public string Text() { var s = new List<string>(); if (Uncopied > 0) s.Add("sent " + Fmt.Count(Uncopied, "copy", "copies") + " to the Recycle Bin"); if (MovedBack > 0) s.Add("moved " + Fmt.Count(MovedBack, "file") + " back"); if (Restored > 0) s.Add("restored " + Fmt.Count(Restored, "item") + " from the Recycle Bin"); var t = s.Count == 0 ? "Nothing to put back" : "Undone: " + string.Join(", ", s); if (Problems.Count > 0) t += " (" + Fmt.Count(Problems.Count, "item") + " couldn't be put back)"; return t + "."; } }
 
     // ---------------------------------------------------------------- the Recycle Bin, and ONLY the Recycle Bin
     public interface ITidyTrash
@@ -667,10 +670,28 @@ namespace HallowFiles
         }
 
         // ---- 4. undo: moves back (newest first), the folders Tidy made (if still empty), and the recycled items through the bin
-        public static TidyUndoResult Undo(TidyLog log, IRecycleBin bin, System.Windows.Window owner)
+        public static TidyUndoResult Undo(TidyLog log, IRecycleBin bin, System.Windows.Window owner) { return Undo(log, bin, owner, null); }
+        // 1.7: a folder mirror's log also lists what it copied in - those go to the Recycle Bin first (through `trash`, never deleted for
+        // good), so the old copies it replaced can come back under their own names
+        public static TidyUndoResult Undo(TidyLog log, IRecycleBin bin, System.Windows.Window owner, ITidyTrash trash)
         {
             var r = new TidyUndoResult();
             if (log == null || log.Undone) return r;
+            var stay = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // copies that couldn't go: what they replaced stays in the bin
+            // the bin is read first: the copies sent there below have the same names and are newer, and must never be taken for the originals
+            List<FileEntry> all = null;
+            if (log.Recycled.Count > 0 && bin != null) { try { all = bin.List(); } catch (Exception e) { all = new List<FileEntry>(); r.Problems.Add("the Recycle Bin couldn't be read: " + e.Message); } }
+            if (log.Copied != null)
+                foreach (var cp in log.Copied.AsEnumerable().Reverse())
+                {
+                    bool there = cp.IsDir ? Directory.Exists(cp.Path) : File.Exists(cp.Path);
+                    if (!there) continue;   // already gone: nothing to take back
+                    if (trash == null) { r.Problems.Add(Path.GetFileName(cp.Path) + " - the copy was left where it is"); continue; }
+                    long size = 0; try { if (!cp.IsDir) size = new FileInfo(cp.Path).Length; } catch { }
+                    var why = trash.WhyNot(cp.Path, cp.IsDir, size) ?? trash.Recycle(cp.Path, cp.IsDir);
+                    if (why != null) { r.Problems.Add(Path.GetFileName(cp.Path) + " - " + why + " (the copy was left where it is)"); stay.Add(cp.Path.TrimEnd('\\')); }
+                    else r.Uncopied++;
+                }
             for (int i = log.Moves.Count - 1; i >= 0; i--)
             {
                 var m = log.Moves[i];
@@ -688,10 +709,10 @@ namespace HallowFiles
                 try { if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any() && (!Paths.TestMode || Paths.InTestDir(d))) Directory.Delete(d, false); } catch { }
             if (log.Recycled.Count > 0 && bin != null)
             {
-                List<FileEntry> all; try { all = bin.List(); } catch (Exception e) { all = new List<FileEntry>(); r.Problems.Add("the Recycle Bin couldn't be read: " + e.Message); }
                 var pick = new List<FileEntry>(); var used = new HashSet<FileEntry>();
                 foreach (var rec in log.Recycled)
                 {
+                    if (stay.Contains(rec.Path.TrimEnd('\\'))) { r.Problems.Add(Path.GetFileName(rec.Path) + " - left in the Recycle Bin (the copy is still in its place)"); continue; }
                     var hit = FindInBin(all, rec, used);
                     if (hit == null) { r.Missing++; r.Problems.Add(Path.GetFileName(rec.Path) + " - not in the Recycle Bin any more"); continue; }
                     used.Add(hit); pick.Add(hit);

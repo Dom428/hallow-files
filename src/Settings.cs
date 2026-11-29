@@ -138,6 +138,9 @@ namespace HallowFiles
         [DataMember] public string TidyRuleSince;            // when it was turned on (UTC, ISO): only files that arrive after that are sorted
         [DataMember] public string TidyMode = "type";        // sort by type | month
         [DataMember] public List<string> TidyDismissed;      // folders whose "Tidy up?" suggestion you closed
+        // ---- 1.7
+        [DataMember] public Dictionary<string, string> TagNames;   // your own names for the colour tags ("red" -> "Urgent"); missing = the colour's name
+        [DataMember] public List<NetPlace> NetPlaces;        // network locations you added to the sidebar (paths only - never a password)
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)
         [DataMember] public List<string> Recent;             // newest first, at most 24
@@ -164,6 +167,11 @@ namespace HallowFiles
             if (TidyMode != "month") TidyMode = "type";
             if (TidyDismissed == null) TidyDismissed = new List<string>();
             TidyDismissed = TidyDismissed.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
+            if (TagNames == null) TagNames = new Dictionary<string, string>();
+            TagNames = TagNames.Where(kv => kv.Key != null && TagColors.All.Contains(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => TagColors.CleanName(kv.Value));
+            if (NetPlaces == null) NetPlaces = new List<NetPlace>();
+            NetPlaces = NetPlaces.Where(n => n != null && n.Path != null && NetLocations.Check(n.Path, false) == null).GroupBy(n => n.Path.TrimEnd('\\'), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).Take(50).ToList();
+            foreach (var n in NetPlaces) if (string.IsNullOrWhiteSpace(n.Name)) n.Name = NetLocations.DefaultName(n.Path);
             if (RecentFiles == null) RecentFiles = new List<string>();
             RecentFiles = RecentFiles.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             if (FolderViews == null) FolderViews = new Dictionary<string, FolderView>(StringComparer.OrdinalIgnoreCase);
@@ -232,14 +240,21 @@ namespace HallowFiles
         }
     }
 
+    // 1.7: a network location in the sidebar - a UNC folder or a mapped drive; Windows keeps any password (never Hallow)
+    [DataContract]
+    public class NetPlace
+    {
+        [DataMember] public string Name, Path;
+    }
+
     // the list's columns besides Name (in display order)
     public static class Cols
     {
-        public static readonly string[] All = { "git", "status", "date", "created", "type", "size", "dims", "duration" };   // 1.3: git (only in a Git working tree)
+        public static readonly string[] All = { "git", "tags", "status", "date", "created", "type", "size", "dims", "duration" };   // 1.3: git (only in a Git working tree); 1.7: tags
         public static readonly string[] Default = { "date", "type", "size" };
         public static string Label(string k)
         {
-            switch (k) { case "git": return "Git"; case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
+            switch (k) { case "git": return "Git"; case "tags": return "Tags"; case "status": return "Status"; case "date": return "Date modified"; case "created": return "Date created"; case "type": return "Type"; case "size": return "Size"; case "dims": return "Dimensions"; case "duration": return "Duration"; default: return k; }
         }
         public static List<string> Clean(IEnumerable<string> keys) { var set = new HashSet<string>(keys ?? new string[0]); return All.Where(set.Contains).ToList(); }
     }

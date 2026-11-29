@@ -518,6 +518,7 @@ namespace HallowFiles
                 var z = sel[0].FullPath;
                 extra.Add(new MenuAction("Extract all (to a new folder)", () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, Path.GetFileNameWithoutExtension(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
                 extra.Add(new MenuAction("Extract here", () => c.ExtractZip(z, null, itemFolder, null, Hwnd, r => SelectAfter(p, itemFolder, r))));
+                extra.Add(new MenuAction("Extract to...", () => ExtractTo(p, null)));   // 1.7
                 extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with its own app" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
             }
             if (p.Active.Loc.Query == null) extra.Add(new MenuAction("Compress to .zip", CompressSelected));
@@ -563,6 +564,30 @@ namespace HallowFiles
             if (root == null) { var drive = all.GroupBy(x => Path.GetPathRoot(x), StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).First(); root = drive.Key; c.Flash("tag", "Tagged items are on several drives - showing " + drive.Key + " (" + drive.Count() + " of " + all.Count + ").", 4); }
             ActivePane.SearchAt(root, "tag:" + tag);
         }
+        // 1.7: "tag:red" in the filter box of a folder (only what's here; Enter would search the subfolders too)
+        public void FilterByTag(Pane p, string tag)
+        {
+            if (p == null || p.Active == null || !p.InRealFolder || p.Kind != "fs") { c.Flash("tag", "Open a folder to filter it by tag (or click a tag in the sidebar to see everything with it).", 3); return; }
+            p.FilterBox.Text = "tag:" + tag; p.FilterBox.CaretIndex = p.FilterBox.Text.Length;
+        }
+        public bool WantedTags() { var p = ActivePane; return p != null && p.Active != null && p.WantedColumns(p.Active).Contains("tags"); }
+        // 1.7: your own name for a colour tag (the colour's name puts it back)
+        public string RenameTagAsk(string tag)
+        {
+            var name = TextPrompt.Ask(this, "Rename tag - Hallow Files", "A NAME FOR THE " + TagColors.ColourName(tag).ToUpperInvariant() + " TAG (ITS COLOUR'S NAME PUTS IT BACK)", TagColors.Name(tag), "Rename");
+            if (name == null) return null;
+            var err = c.RenameTag(tag, name);
+            c.Flash("tag", err ?? "The " + TagColors.ColourName(tag).ToLowerInvariant() + " tag is called \"" + TagColors.Name(tag) + "\" now.", 2.5);
+            return err;
+        }
+        // 1.7: a network location for the sidebar (a dialog; tests and --snap get the dialog without showing it)
+        public NetPlaceDialog AddNetworkLocation()
+        {
+            var d = new NetPlaceDialog(c, this);
+            if (Snap.On || Paths.TestMode) return d;
+            if (d.ShowDialog() == true && d.Added != null) c.CheckNetPlaceSoon(d.Added);
+            return d;
+        }
         // 1.2: compare the two panes' folders
         public CompareWindow CompareFolders()
         {
@@ -594,9 +619,11 @@ namespace HallowFiles
                 extra.Add(new MenuAction("Copy\tCtrl+C", () => CutCopy(false)));
                 extra.Add(new MenuAction("Extract to " + Places.Pretty(zipFolder) + " (next to the zip)", () => ExtractSelected(p, zipFolder, null)));
                 var other = OtherPane; if (other != null && other.InRealFolder && other.Active.Loc.Query == null) extra.Add(new MenuAction("Extract to the other pane\tF5", () => ExtractSelected(p, other.CurrentFolder, other)));
+                extra.Add(new MenuAction("Extract to...", () => ExtractTo(p, null)));   // 1.7
             }
             else
             {
+                extra.Add(new MenuAction("Extract everything to...", () => ExtractTo(p, null)));   // 1.7
                 extra.Add(new MenuAction("Extract all (to a new folder)", () => ExtractAll(p, false)));
                 extra.Add(new MenuAction("Extract here (next to the zip)", () => ExtractAll(p, true)));
                 extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
@@ -641,6 +668,31 @@ namespace HallowFiles
             var bare = Path.GetFileNameWithoutExtension(zip); if (bare.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) bare = bare.Substring(0, bare.Length - 4);
             var sub = here ? null : UniqueName(dest, bare);
             c.ExtractZip(zip, null, dest, sub, Hwnd, r => { if (r.Ok) c.Flash("box-open", "Extracted to " + (sub ?? Places.Pretty(dest)) + ".", 3); });
+        }
+        // 1.7: "Extract to...": inside an archive the selection (or everything when nothing is selected), else the selected archive -
+        // into a folder you choose (straight into it, like Windows' own Extract), through staging + IFileOperation like every extraction
+        public string ExtractTo(Pane p, string dest)
+        {
+            var zip = ZipOf(p); if (zip == null) { c.Flash("file-zipper", "Open an archive (or select one) to extract from it.", 2.5); return null; }
+            string z2, inner; bool inside = ZipPath.Split(p.CurrentFolder, out z2, out inner);
+            var entries = inside ? p.Selected.Select(e => e.ZipEntry).Where(x => x != null).ToList() : null;
+            if (entries != null && entries.Count == 0) entries = inside && inner.Length > 0 ? new List<string> { inner.TrimEnd('/') + "/" } : null;   // nothing selected in a subfolder: that folder
+            if (dest == null)
+            {
+                if (PickFolderHook != null) dest = PickFolderHook();
+                else if (!Paths.TestMode && !Snap.On)
+                    using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Extract " + (entries == null ? "everything in " + Path.GetFileName(zip) : Fmt.Count(entries.Count, "item") + " from " + Path.GetFileName(zip)) + " to:", ShowNewFolderButton = true, SelectedPath = Path.GetDirectoryName(zip) ?? "" })
+                        if (fb.ShowDialog() == System.Windows.Forms.DialogResult.OK) dest = fb.SelectedPath;
+                if (dest == null) return null;
+            }
+            if (MtpPath.Is(dest) || ZipPath.IsZip(dest) || RecycleBin.Is(dest) || !Directory.Exists(dest)) { c.Flash("folder-open", "Choose a folder on a drive.", 2.5); return null; }
+            var d = dest;
+            c.ExtractZip(zip, entries, d, null, Hwnd, r =>
+            {
+                if (r.Ok) c.Flash("box-open", "Extracted to " + Places.Pretty(d) + ".", 3);
+                foreach (var pane in Panes) if (pane.InRealFolder && string.Equals(pane.CurrentFolder, d, StringComparison.OrdinalIgnoreCase)) SelectAfter(pane, d, r);
+            });
+            return d;
         }
         public void ExtractSelected(Pane p, string dest, Pane select)
         {
@@ -828,6 +880,7 @@ namespace HallowFiles
             act("Properties", "Alt+Enter", "circle-info", null, Properties);
             act("Compress to .zip", null, "file-zipper", null, CompressSelected);
             act("Extract all", null, "box-open", "zip / 7z / rar into a new folder", () => ExtractAll(ActivePane, false));
+            act("Extract to...", null, "folder-open", "the selection in an archive (or all of it) into a folder you choose", () => ExtractTo(ActivePane, null));   // 1.7
             act("Refresh", "F5 / Ctrl+R", "arrows-rotate", null, () => ActivePane.Refresh());
             act("Back", "Alt+Left", "arrow-left", null, () => ActivePane.GoBack());
             act("Forward", "Alt+Right", "arrow-right", null, () => ActivePane.GoForward());
@@ -896,7 +949,14 @@ namespace HallowFiles
                 var tag = t;
                 l.Add(new PaletteCommand { Title = "Show everything tagged " + TagColors.Name(tag), Group = "Tag", Icon = "tag", Run = () => ShowTag(tag), Order = l.Count });
                 l.Add(new PaletteCommand { Title = "Tag the selection " + TagColors.Name(tag), Group = "Tag", Icon = "tag", Run = () => { var paths = ActivePane.Selected.Where(e => !e.Virtual).Select(e => e.FullPath).ToList(); if (paths.Count > 0) c.SetTag(paths, tag, true); }, Order = l.Count });
+                // 1.7: filter this folder by a tag, your own tag names
+                l.Add(new PaletteCommand { Title = "Filter this folder: tagged " + TagColors.Name(tag), Group = "Tag", Icon = "filter", Hint = "tag:" + tag, Run = () => FilterByTag(ActivePane, tag), Order = l.Count });
+                l.Add(new PaletteCommand { Title = "Rename tag " + TagColors.Name(tag) + "...", Group = "Tag", Icon = "pen", Hint = TagColors.Name(tag) != TagColors.ColourName(tag) ? TagColors.ColourName(tag) : null, Run = () => RenameTagAsk(tag), Order = l.Count });
             }
+            act("Tags column", null, "tags", WantedTags() ? "on" : "off", () => ActivePane.ToggleColumn("tags"));
+            // 1.7: network locations
+            act("Add a network location...", null, "network-wired", "a shared folder (\\\\server\\share) or a mapped drive", () => AddNetworkLocation());
+            act("Map network drive (Windows)...", null, "network-wired", "Windows' own Map Network Drive", () => c.MapNetworkDrive(this));
             l.Add(new PaletteCommand { Title = "Remove all tags from the selection", Group = "Tag", Icon = "tag", Run = () => { var paths = ActivePane.Selected.Where(e => !e.Virtual).Select(e => e.FullPath).ToList(); if (paths.Count > 0) c.Tags.Clear(paths); }, Order = l.Count });
             // workspaces
             foreach (var ws in c.S.Workspaces.ToList())
