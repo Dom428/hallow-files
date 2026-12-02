@@ -384,7 +384,7 @@ namespace HallowFiles
             if (Result == null) return;
             var items = FolderCompare.ToCopy(Result.Items, right); if (items.Count == 0) return;
             var replace = items.Count(i => right ? i.InRight : i.InLeft);
-            if (!Paths.TestMode && MessageBox.Show(this, "Copy " + Fmt.Count(items.Count, "item") + " to the " + (right ? "right" : "left") + " (" + (right ? Right : Left) + ")?" + (replace > 0 ? "\n\n" + replace + " of them replace an older copy there - Windows asks before replacing." : "") + "\n\nNothing is deleted on either side.", "Copy newer", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            if (!Paths.TestMode && !Ask.Confirm(this, "Copy " + Fmt.Count(items.Count, "item") + " to the " + (right ? "right" : "left") + "?", "Into " + (right ? Right : Left) + "." + (replace > 0 ? "\n\n" + replace + " of them replace an older copy there - Windows asks before replacing." : "") + "\n\nNothing is deleted on either side.", "Copy newer", "Cancel", false)) return;
             var steps = FolderCompare.Plan(Result.Items, Left, Right, right, new System.Windows.Interop.WindowInteropHelper(this).Handle);
             summary.Text = "Copying...";
             c.Ops.Start(steps, res => { if (Copied != null) Copied(right); summary.Text = res.Ok ? "Copied. Comparing again..." : res.Error ?? "Stopped."; Start(); });

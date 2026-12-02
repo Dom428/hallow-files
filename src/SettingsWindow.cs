@@ -142,10 +142,10 @@ namespace HallowFiles
             if (!on)
             {
                 var b = new Button { Content = "Open folders with Hallow Files", Style = Ui.St("Accent") };
-                b.Click += (s, e) => { var err = c.SetDefaultFm(true, winE.IsChecked == true); if (err != null) MessageBox.Show(this, err, "Hallow Files"); Go("default"); };
+                b.Click += (s, e) => { var err = c.SetDefaultFm(true, winE.IsChecked == true); if (err != null) Ask.Tell(this, "Default file manager", err); Go("default"); };
                 btns.Children.Add(b);
             }
-            else btns.Children.Add(Ui.Btn("Undo - use Explorer again", "Puts back exactly what was there before", () => { var err = c.SetDefaultFm(false, false); if (err != null) MessageBox.Show(this, err, "Hallow Files"); Go("default"); }));
+            else btns.Children.Add(Ui.Btn("Undo - use Explorer again", "Puts back exactly what was there before", () => { var err = c.SetDefaultFm(false, false); if (err != null) Ask.Tell(this, "Default file manager", err); Go("default"); }));
             state.Children.Add(btns);
             sp.Children.Add(Ui.Card(state));
 

@@ -1,9 +1,13 @@
-HALLOW FILES 1.8 - a faster file manager for Windows 11
+HALLOW FILES 1.8.1 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.8.1
+- Questions and messages (Empty the Recycle Bin, duplicates, Copy newer, updates ...) show as Hallow's own card over the
+  window, light or dark, with clear buttons ("Delete for good" / "Cancel"), deleting in red, the safe choice focused.
 
 NEW IN 1.8
 - Sorted by date, folders and files are mixed by the date (today's downloads and today's folder together at the top), like

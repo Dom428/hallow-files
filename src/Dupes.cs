@@ -338,7 +338,8 @@ namespace HallowFiles
             if (Result == null) return;
             var files = Dupes.ToDelete(Result.Groups); if (files.Count == 0) return;
             var msg = Dupes.ConfirmText(files);
-            bool ok = Confirm != null ? Confirm(msg) : MessageBox.Show(this, msg, "Find duplicates", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            var parts = msg.Split(new[] { "\n\n" }, 2, StringSplitOptions.None);   // 1.8.1: the question as the heading, the rest under it
+            bool ok = Confirm != null ? Confirm(msg) : Ask.Confirm(this, parts[0], parts.Length > 1 ? parts[1] : "", "Move to the Recycle Bin", "Cancel", true);
             if (!ok) return;
             var req = new OpRequest { Kind = OpKind.Recycle, Sources = files.Select(f => f.Path).ToList(), Owner = new System.Windows.Interop.WindowInteropHelper(this).Handle, Title = "Moving " + Fmt.Count(files.Count, "duplicate") + " to the Recycle Bin" };
             LastRequest = req; summary.Text = "Moving to the Recycle Bin...";

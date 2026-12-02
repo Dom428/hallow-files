@@ -488,8 +488,8 @@ namespace HallowFiles
             var dest = other.CurrentFolder;
             if (c.S.ConfirmDualCopy && !Snap.On && !Paths.TestMode)
             {
-                var msg = (move ? "Move " : "Copy ") + Fmt.Count(paths.Count, "item") + " to\n" + dest + "?";
-                if (MessageBox.Show(this, msg, "Hallow Files", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.OK) != MessageBoxResult.OK) return;
+                var msg = (move ? "Move " : "Copy ") + Fmt.Count(paths.Count, "item") + " to the other pane?";
+                if (!Ask.Confirm(this, msg, "Into " + dest, move ? "Move" : "Copy", "Cancel", false)) return;
             }
             Transfer(move ? OpKind.Move : OpKind.Copy, paths, dest, other);
         }
@@ -819,8 +819,8 @@ namespace HallowFiles
             int n = p.Active != null && p.Active.Model != null && p.Kind == "recycle" ? p.Active.Model.View.Count : -1;
             if (!Paths.TestMode && !Snap.On)
             {
-                var msg = "Permanently delete " + (n >= 0 ? Fmt.Count(n, "item") : "everything") + " in the Recycle Bin?\n\nThis can't be undone.";
-                if (MessageBox.Show(this, msg, "Empty Recycle Bin", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                var msg = "Permanently delete " + (n >= 0 ? Fmt.Count(n, "item") : "everything") + " in the Recycle Bin?";
+                if (!Ask.Confirm(this, msg, "This can't be undone.", "Delete for good", "Cancel", true)) return;
             }
             var err = c.Bin.Empty(this);
             c.Flash(err == null ? "trash" : "triangle-exclamation", err ?? "The Recycle Bin is empty.", 3);

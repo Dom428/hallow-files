@@ -136,7 +136,7 @@ namespace HallowFiles
             sp.Children.Add(Ui.Small("Pictures are made smaller, never bigger. WebP, HEIC and AVIF become PNG when \"Keep the format\" is picked (Windows can read them, not write them). Camera and GPS details aren't copied."));
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             var ok = new Button { Content = "Make them", Style = Ui.St("Accent"), IsDefault = true, Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0) };
-            ok.Click += (s, e) => { Read(); if (Options.Folder.Length == 0 || Options.Folder.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) { MessageBox.Show(this, "That isn't a folder name Windows allows.", "Hallow Files"); return; } DialogResult = true; };
+            ok.Click += (s, e) => { Read(); if (Options.Folder.Length == 0 || Options.Folder.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) { Ask.Tell(this, "Pick another folder name", "That isn't a folder name Windows allows."); return; } DialogResult = true; };
             var cancel = new Button { Content = "Cancel", Style = Ui.St("Btn"), IsCancel = true, Padding = new Thickness(14, 7, 14, 7) };
             btns.Children.Add(ok); btns.Children.Add(cancel); sp.Children.Add(btns);
             Content = sp;

@@ -309,6 +309,61 @@ namespace HallowFiles
             DateGroups.Now = () => DateTime.Now; TorrentLink.FakeReply = null;
             Console.WriteLine("1.8 snapshots in " + dir);
         }
+        // ---- 1.8.1: Hallow's own dialog instead of Windows' MessageBox - the dialogs that replaced it, over the window they belong to,
+        // dark and light, normal and narrow. Made-up folders and a fake Recycle Bin only: nothing is deleted, copied or installed.
+        public static void V181(Application app, string dir)
+        {
+            Places.FakeSource = FakePlaces;
+            BinFilter.Now = () => T0;
+            foreach (var light in new[] { false, true })
+            {
+                Look.IsLight = light; Accent.Hex = Accent.Own; Program.LoadTheme(app);
+                var od = Path.Combine(dir, light ? "light" : "dark");
+                foreach (var wide in new[] { true, false })
+                {
+                    var tag = wide ? "normal" : "narrow"; double W = wide ? 1280 : 640, H = wide ? 800 : 560;
+                    var c = Seeded(); c.Bin = new FakeRecycleBin();
+                    // Empty the Recycle Bin (red: it can't be undone)
+                    var w = Window(c, RecycleBin.Key, false, false, "details"); Fill(w.Panes[0], Recycled14());
+                    Dialog(w, new Ask("Permanently delete " + Fmt.Count(Recycled14().Count, "item") + " in the Recycle Bin?", "This can't be undone.", "Delete for good", "Cancel", true), Path.Combine(od, "dialog-empty-bin-" + tag + ".png"), W, H);
+                    w.ClosingForQuit = true; w.Close();
+                    // F5 to the other pane (Settings: ask before copying to the other pane)
+                    w = Window(c, Pics, true, false, "details"); Fill(w.Panes[0], Photos()); Select(w.Panes[0], "Sunset over the bay.jpg");
+                    Dialog(w, new Ask("Copy 3 items to the other pane?", @"Into C:\Users\you\Documents", "Copy", "Cancel", false), Path.Combine(od, "dialog-copy-pane-" + tag + ".png"), W, H);
+                    // the update question, and "a copy is still running" (one button)
+                    Dialog(w, new Ask("Install Hallow Files v1.9 now?", "It downloads from GitHub, checks the file, and reopens by itself with your tabs.", "Install update", "Not now", false), Path.Combine(od, "dialog-update-" + tag + ".png"), W, H);
+                    Dialog(w, new Ask("Update Hallow Files", "A copy or move is still running - update when it's done.", "Close", null, false), Path.Combine(od, "dialog-busy-" + tag + ".png"), W, H);
+                    w.ClosingForQuit = true; w.Close();
+                    // find duplicates: Move to the Recycle Bin (red), over its own window
+                    var dw = new DupesWindow(c, @"C:\Users\you\Pictures", null);
+                    var dr = FakeDupes(); Dupes.KeepNewest(dr.Groups); dw.Done(dr);
+                    var parts = Dupes.ConfirmText(Dupes.ToDelete(dr.Groups)).Split(new[] { "\n\n" }, 2, StringSplitOptions.None);
+                    Dialog(dw, new Ask(parts[0], parts[1], "Move to the Recycle Bin", "Cancel", true), Path.Combine(od, "dialog-duplicates-" + tag + ".png"), wide ? 960 : 640, wide ? 680 : 560);
+                    dw.Close();
+                    // compare folders: Copy newer
+                    var cw = new CompareWindow(c, @"C:\Users\you\Documents\Projects\hallow-files", @"E:\Backup\hallow-files", null) { Sync = true };
+                    cw.Done(FakeCompare());
+                    Dialog(cw, new Ask("Copy 4 items to the right?", @"Into E:\Backup\hallow-files." + "\n\n1 of them replace an older copy there - Windows asks before replacing.\n\nNothing is deleted on either side.", "Copy newer", "Cancel", false), Path.Combine(od, "dialog-copy-newer-" + tag + ".png"), wide ? 940 : 640, wide ? 640 : 560);
+                    cw.Close();
+                    // resize / convert: a folder name Windows doesn't allow (one button, over the small dialog)
+                    var rd = new ResizeDialog(new ResizeOptions { Format = "jpg", LongSide = 1920, Quality = 85, Folder = "Resized" }, 9, null);
+                    Dialog(rd, new Ask("Pick another folder name", "That isn't a folder name Windows allows.", "Close", null, false), Path.Combine(od, "dialog-folder-name-" + tag + ".png"), wide ? 460 : 400, 0);
+                    rd.Close();
+                }
+            }
+            BinFilter.Now = () => DateTime.Now;
+            Console.WriteLine("1.8.1 snapshots in " + dir);
+        }
+        // 1.8.1: a dialog card on its dimmed backdrop over a window's page, as it shows over that window
+        static void Dialog(Window under, Ask a, string path, double width, double height)
+        {
+            var page = under.Content as UIElement; under.Content = null;
+            a.MarkSafe(); var card = a.Card; ((System.Windows.Controls.Grid)a.Content).Children.Remove(card); a.Close();
+            var g = new System.Windows.Controls.Grid(); g.Children.Add(page); g.Children.Add(new System.Windows.Controls.Border { Background = Ask.DimBrush() }); g.Children.Add(card);
+            var w = new Window { Content = g, Background = under.Background, Foreground = under.Foreground, FontFamily = under.FontFamily, FontSize = under.FontSize };
+            Snap.Save(w, path, width, height);
+            g.Children.Clear(); w.Content = null; under.Content = page;
+        }
         static List<FileEntry> Downloads18()
         {
             var f = Dl;

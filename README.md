@@ -10,6 +10,13 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.8.1
+
+- Questions and messages (Empty the Recycle Bin, Move duplicates to the Recycle Bin, Copy newer, copy to the other pane, a folder
+  name Windows doesn't allow, updates) show as **Hallow's own card over the window**, in light or dark, instead of a plain Windows
+  box. Clear buttons ("Delete for good" / "Cancel", "Install update" / "Not now"), deleting in red, the safe choice focused -
+  Esc cancels, Enter presses the focused button. Same choices and results as before; everything that deletes still asks first.
+
 ## What's new in 1.8 - sorting by date like Explorer, Hallow Torrents status
 
 - **Folders first only when it makes sense**: sorted by **Date modified** or **Date created**, folders and files are mixed and ordered
