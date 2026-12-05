@@ -1,12 +1,12 @@
-// Hallow Files 1.9 - "On Gloam": a small badge on video files and release folders saying whether they're already in Gloam's Emby
+// Hallow Files 1.9 - "On Gloam": a small badge on video files and release folders saying whether they're already in Gloam's Jellyfin
 // library. A release name ("Tulsa.King.S04E08.1080p.HEVC.x265-MeGusta[EZTVx.to].mkv", "The Tunnel (2011) [1080p] [BluRay]") is
-// parsed into a title plus a year or SxxEyy and a resolution; Emby's own REST API (header X-Emby-Token) is asked for movies by name
+// parsed into a title plus a year or SxxEyy and a resolution; Jellyfin's REST API (Authorization header, listed as an administrator) is asked for movies by name
 // and year, series by name, then the series' episodes (ParentIndexNumber / IndexNumber). Names match without caring about
 // punctuation, case, accents or "and" / "&" ("Georgie.and.Mandys.First.Marriage" = "Georgie & Mandy's First Marriage").
 // Off until set up (Settings > Gloam). Asked per folder in one batch on a background thread once the folder is listed - never while it
 // lists - and the answers are kept for 10 minutes (Settings > Check again now forgets them). Server unreachable or the key refused: no
 // badges, no popups, just one quiet line in Settings. The API key is stored with Windows' DPAPI (this Windows user only), shown masked,
-// never put in a URL, a log, status.json or a crash report. Tests use a fake Emby on 127.0.0.1 (test mode refuses any other host);
+// never put in a URL, a log, status.json or a crash report. Tests use a fake Jellyfin on 127.0.0.1 (test mode refuses any other host);
 // --snap uses made-up answers and never opens a connection.
 using System;
 using System.Collections.Generic;
@@ -186,7 +186,7 @@ namespace HallowFiles
             if (words.Count > 1 && words[0] == "the") words.RemoveAt(0);
             return string.Join(" ", words);
         }
-        // Emby's name, also without a "(2005)" / "(US)" at the end: "Doctor Who (2005)" matches "Doctor.Who.2005.S01E01" and "Doctor.Who.S01E01"
+        // The library's name, also without a "(2005)" / "(US)" at the end: "Doctor Who (2005)" matches "Doctor.Who.2005.S01E01" and "Doctor.Who.S01E01"
         public static IEnumerable<string> Keys(string embyName)
         {
             var k = Key(embyName); yield return k;
@@ -203,21 +203,23 @@ namespace HallowFiles
         }
     }
 
-    // ---------------- Emby's REST API (only what the badges need)
-    public sealed class EmbyItem
+    // ---------------- Jellyfin's REST API (only what the badges need). 1.9 was written for Emby, which Gloam used until
+    // November 2026; 1.9.1: Jellyfin's address (no "/emby"), its Authorization header, and the library listed as an
+    // administrator - without a user Jellyfin leaves some folders out (370 of Gloam's movies were missing that way).
+    public sealed class LibraryItem
     {
         public string Id, Name, Type, SeriesId; public int Year, Season = -1, Episode = -1, EpisodeEnd = -1, Width, Height;
         public int Resolution { get { return GloamNames.Resolution(Width, Height); } }
     }
     public sealed class GloamUnreachable : Exception { public readonly bool KeyRefused; public GloamUnreachable(string msg, bool keyRefused) : base(msg) { KeyRefused = keyRefused; } }
 
-    public sealed class EmbyClient
+    public sealed class JellyfinClient
     {
         public static Func<string, string> FakeGet;   // --snap: made-up answers (no connection is ever opened)
         public static int TimeoutMs = 5000;
         public readonly string Base; readonly string key;
-        public EmbyClient(string server, string apiKey) { Base = NormalizeServer(server); key = apiKey; }
-        // what you type -> "http://host:8096/emby" (no trailing slash; "/web/index.html" and a pasted "/emby" are fine); null = not an address
+        public JellyfinClient(string server, string apiKey) { Base = NormalizeServer(server); key = apiKey; }
+        // what you type -> "http://host:8096" (no trailing slash; "/web/index.html", "/web/#/home" and an old "/emby" are fine); null = not an address
         public static string NormalizeServer(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return null;
@@ -227,9 +229,9 @@ namespace HallowFiles
             var path = u.AbsolutePath.TrimEnd('/');
             var webAt = path.IndexOf("/web", StringComparison.OrdinalIgnoreCase); if (webAt >= 0 && (path.Length == webAt + 4 || path[webAt + 4] == '/')) path = path.Substring(0, webAt);
             if (path.EndsWith("/emby", StringComparison.OrdinalIgnoreCase)) path = path.Substring(0, path.Length - 5);
-            return u.Scheme + "://" + u.Authority + path + "/emby";
+            return u.Scheme + "://" + u.Authority + path;
         }
-        // tests: only this PC (the fake Emby) - the real Gloam can never be reached from a test run
+        // tests: only this PC (the fake Jellyfin) - the real Gloam can never be reached from a test run
         public static bool Allowed(string normalized)
         {
             if (normalized == null) return false;
@@ -247,7 +249,7 @@ namespace HallowFiles
             {
                 var req = (HttpWebRequest)WebRequest.Create(Base + pathAndQuery);
                 req.Method = "GET"; req.Timeout = TimeoutMs; req.ReadWriteTimeout = TimeoutMs; req.Accept = "application/json";
-                req.UserAgent = "HallowFiles/" + Program.Version; req.Headers["X-Emby-Token"] = key; req.AllowAutoRedirect = true; req.KeepAlive = true;
+                req.UserAgent = "HallowFiles/" + Program.Version; req.Headers["Authorization"] = "MediaBrowser Client=\"Hallow Files\", Version=\"" + Program.Version + "\", Token=\"" + key + "\""; req.AllowAutoRedirect = true; req.KeepAlive = true;
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var st = resp.GetResponseStream())
                 using (var rd = new StreamReader(st, Encoding.UTF8)) return rd.ReadToEnd();
@@ -256,40 +258,63 @@ namespace HallowFiles
             {
                 var hr = e.Response as HttpWebResponse; int code = hr == null ? 0 : (int)hr.StatusCode;
                 if (hr != null) try { hr.Close(); } catch { }
-                if (code == 401 || code == 403) throw new GloamUnreachable("Emby didn't accept the API key", true);
-                if (code > 0) throw new GloamUnreachable("Emby answered " + code, false);
+                if (code == 401 || code == 403) throw new GloamUnreachable("Jellyfin didn't accept the API key", true);
+                if (code > 0) throw new GloamUnreachable("Jellyfin answered " + code, false);
                 throw new GloamUnreachable(e.Status == WebExceptionStatus.Timeout ? "no answer in time" : "can't connect", false);
             }
             catch (GloamUnreachable) { throw; }
             catch (Exception) { throw new GloamUnreachable("can't connect", false); }
         }
         static Dictionary<string, object> Obj(string json) { return new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<Dictionary<string, object>>(json); }
-        // "Connected to <server name> (Emby 4.8...)"
+        // "Connected to <server name> (Jellyfin 10.11...)"
         public string Test()
         {
             var d = Obj(Get("/System/Info"));
             var name = S(d, "ServerName"); var ver = S(d, "Version");
-            return "Connected to " + (string.IsNullOrEmpty(name) ? "Emby" : name) + (string.IsNullOrEmpty(ver) ? "" : " (Emby " + ver + ")");
+            return "Connected to " + (string.IsNullOrEmpty(name) ? "Jellyfin" : name) + (string.IsNullOrEmpty(ver) ? "" : " (Jellyfin " + ver + ")");
         }
         const string Fields = "&Fields=MediaSources,MediaStreams";   // ProductionYear, Width / Height, ParentIndexNumber / IndexNumber come by default
-        public List<EmbyItem> Search(string type, string term, int year)
+        // the administrator the library is listed as (asked once per client; an API key may list the users)
+        string user;
+        string As()
         {
-            var q = "/Items?Recursive=true&IncludeItemTypes=" + type + "&SearchTerm=" + Uri.EscapeDataString(term) + "&Limit=100" + Fields;
+            if (user == null)
+            {
+                var all = new JavaScriptSerializer().Deserialize<System.Collections.ArrayList>(Get("/Users")) ?? new System.Collections.ArrayList();
+                string first = null;
+                foreach (var o in all)
+                {
+                    var u = o as Dictionary<string, object>; if (u == null) continue;
+                    var id = S(u, "Id"); if (string.IsNullOrEmpty(id)) continue;
+                    object po; var p = u.TryGetValue("Policy", out po) ? po as Dictionary<string, object> : null;
+                    bool admin = p != null && p.ContainsKey("IsAdministrator") && Equals(p["IsAdministrator"], true), off = p != null && p.ContainsKey("IsDisabled") && Equals(p["IsDisabled"], true);
+                    if (off) continue;
+                    if (admin) { first = id; break; }
+                    if (first == null) first = id;
+                }
+                if (first == null) throw new GloamUnreachable("Jellyfin has no user to list the library as", false);
+                user = first;
+            }
+            return "&UserId=" + Uri.EscapeDataString(user);
+        }
+        public List<LibraryItem> Search(string type, string term, int year)
+        {
+            var q = "/Items?Recursive=true&IncludeItemTypes=" + type + "&SearchTerm=" + Uri.EscapeDataString(term) + "&Limit=100" + Fields + As();
             if (year > 0) q += "&Years=" + (year - 1) + "," + year + "," + (year + 1);
             return Items(Get(q));
         }
-        public List<EmbyItem> Episodes(string seriesId)
+        public List<LibraryItem> Episodes(string seriesId)
         {
-            return Items(Get("/Items?ParentId=" + Uri.EscapeDataString(seriesId) + "&Recursive=true&IncludeItemTypes=Episode&Limit=5000" + Fields));
+            return Items(Get("/Items?ParentId=" + Uri.EscapeDataString(seriesId) + "&Recursive=true&IncludeItemTypes=Episode&Limit=5000" + Fields + As()));
         }
-        public static List<EmbyItem> Items(string json)
+        public static List<LibraryItem> Items(string json)
         {
-            var r = new List<EmbyItem>();
+            var r = new List<LibraryItem>();
             var d = Obj(json); object il; if (!d.TryGetValue("Items", out il) || !(il is System.Collections.ArrayList)) return r;
             foreach (var o in (System.Collections.ArrayList)il)
             {
                 var t = o as Dictionary<string, object>; if (t == null) continue;
-                var it = new EmbyItem { Id = S(t, "Id"), Name = S(t, "Name"), Type = S(t, "Type"), SeriesId = S(t, "SeriesId"), Year = I(t, "ProductionYear", 0), Season = I(t, "ParentIndexNumber", -1), Episode = I(t, "IndexNumber", -1), EpisodeEnd = I(t, "IndexNumberEnd", -1), Width = I(t, "Width", 0), Height = I(t, "Height", 0) };
+                var it = new LibraryItem { Id = S(t, "Id"), Name = S(t, "Name"), Type = S(t, "Type"), SeriesId = S(t, "SeriesId"), Year = I(t, "ProductionYear", 0), Season = I(t, "ParentIndexNumber", -1), Episode = I(t, "IndexNumber", -1), EpisodeEnd = I(t, "IndexNumberEnd", -1), Width = I(t, "Width", 0), Height = I(t, "Height", 0) };
                 Video(t, it);
                 object ms; if (t.TryGetValue("MediaSources", out ms) && ms is System.Collections.ArrayList) foreach (var src in (System.Collections.ArrayList)ms) { var sd = src as Dictionary<string, object>; if (sd != null) Video(sd, it); }
                 if (it.Id != null) r.Add(it);
@@ -297,7 +322,7 @@ namespace HallowFiles
             return r;
         }
         // the biggest video stream it lists
-        static void Video(Dictionary<string, object> d, EmbyItem it)
+        static void Video(Dictionary<string, object> d, LibraryItem it)
         {
             object st; if (!d.TryGetValue("MediaStreams", out st) || !(st is System.Collections.ArrayList)) return;
             foreach (var o in (System.Collections.ArrayList)st)
@@ -357,22 +382,22 @@ namespace HallowFiles
     {
         public static int CacheMinutes = 10;
         public static Func<DateTime> Now = () => DateTime.UtcNow;   // tests
-        readonly Dictionary<string, KeyValuePair<DateTime, List<EmbyItem>>> cache = new Dictionary<string, KeyValuePair<DateTime, List<EmbyItem>>>();
-        public int Requests;   // tests: how many times Emby was asked
+        readonly Dictionary<string, KeyValuePair<DateTime, List<LibraryItem>>> cache = new Dictionary<string, KeyValuePair<DateTime, List<LibraryItem>>>();
+        public int Requests;   // tests: how many times Jellyfin was asked
         public void Forget() { lock (cache) cache.Clear(); }
-        List<EmbyItem> Cached(string k, Func<List<EmbyItem>> ask)
+        List<LibraryItem> Cached(string k, Func<List<LibraryItem>> ask)
         {
-            lock (cache) { KeyValuePair<DateTime, List<EmbyItem>> v; if (cache.TryGetValue(k, out v) && v.Key > Now()) return v.Value; }
+            lock (cache) { KeyValuePair<DateTime, List<LibraryItem>> v; if (cache.TryGetValue(k, out v) && v.Key > Now()) return v.Value; }
             Interlocked.Increment(ref Requests);
             var got = ask();
-            lock (cache) cache[k] = new KeyValuePair<DateTime, List<EmbyItem>>(Now().AddMinutes(CacheMinutes), got);
+            lock (cache) cache[k] = new KeyValuePair<DateTime, List<LibraryItem>>(Now().AddMinutes(CacheMinutes), got);
             return got;
         }
-        // name search: the title as it is, then (punctuation, "and" / "&") its longest word - names are compared here, not by Emby
-        List<EmbyItem> Find(EmbyClient cl, string type, string title, int year)
+        // name search: the title as it is, then (punctuation, "and" / "&") its longest word - names are compared here, not by Jellyfin
+        List<LibraryItem> Find(JellyfinClient cl, string type, string title, int year)
         {
             var key = GloamNames.Key(title);
-            Func<List<EmbyItem>, List<EmbyItem>> mine = l => l.Where(i => GloamNames.Keys(i.Name).Contains(key)).ToList();
+            Func<List<LibraryItem>, List<LibraryItem>> mine = l => l.Where(i => GloamNames.Keys(i.Name).Contains(key)).ToList();
             var term = title.Trim();
             var hits = mine(Cached("s|" + type + "|" + term.ToLowerInvariant() + "|" + year, () => cl.Search(type, term, year)));
             if (hits.Count > 0) return hits;
@@ -380,29 +405,29 @@ namespace HallowFiles
             if (word == null || word == term.ToLowerInvariant()) return hits;
             return mine(Cached("s|" + type + "|" + word + "|" + year, () => cl.Search(type, word, year)));
         }
-        static EmbyItem PickYear(List<EmbyItem> l, int year)
+        static LibraryItem PickYear(List<LibraryItem> l, int year)
         {
             if (l.Count == 0) return null;
             if (year <= 0) return l.OrderByDescending(i => i.Resolution).First();
             var exact = l.Where(i => i.Year == year).OrderByDescending(i => i.Resolution).FirstOrDefault(); if (exact != null) return exact;
             return l.Where(i => i.Year == 0 || Math.Abs(i.Year - year) <= 1).OrderByDescending(i => i.Resolution).FirstOrDefault();
         }
-        EmbyItem Series(EmbyClient cl, ReleaseInfo r)
+        LibraryItem Series(JellyfinClient cl, ReleaseInfo r)
         {
             var l = Find(cl, "Series", r.Title, 0);
             if (l.Count == 0) return null;
             if (r.Year > 0) { var y = l.FirstOrDefault(i => i.Year == r.Year || Regex.IsMatch(i.Name ?? "", "\\(" + r.Year + "\\)")); if (y != null) return y; }
             return l[0];
         }
-        List<EmbyItem> Episodes(EmbyClient cl, EmbyItem series) { return Cached("e|" + series.Id, () => cl.Episodes(series.Id)); }
+        List<LibraryItem> Episodes(JellyfinClient cl, LibraryItem series) { return Cached("e|" + series.Id, () => cl.Episodes(series.Id)); }
         static GloamMatch Verdict(ReleaseInfo r, int gloamRes, int episodes)
         {
             var m = new GloamMatch { Label = r.Label, GloamRes = gloamRes, FileRes = r.Resolution, Episodes = episodes, State = GloamState.On };
             if (gloamRes > 0 && r.Resolution > 0 && gloamRes < r.Resolution) m.State = GloamState.Lower;
             return m;
         }
-        // one release -> its badge (throws GloamUnreachable when Emby can't be asked)
-        public GloamMatch Match(EmbyClient cl, ReleaseInfo r)
+        // one release -> its badge (throws GloamUnreachable when Jellyfin can't be asked)
+        public GloamMatch Match(JellyfinClient cl, ReleaseInfo r)
         {
             switch (r.Kind)
             {
@@ -468,10 +493,10 @@ namespace HallowFiles
             soon = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(1.5) };
             soon.Tick += (s, e) => { soon.Stop(); Kick(); };
         }
-        public bool SetUp { get { return EmbyClient.NormalizeServer(c.S.GloamServer) != null && !string.IsNullOrEmpty(c.S.GloamKey); } }
+        public bool SetUp { get { return JellyfinClient.NormalizeServer(c.S.GloamServer) != null && !string.IsNullOrEmpty(c.S.GloamKey); } }
         public bool Enabled { get { return c.S.GloamOn && SetUp; } }
         public bool Busy { get { return busy == 1; } }
-        EmbyClient Client() { return new EmbyClient(c.S.GloamServer, GloamSecret.Unprotect(c.S.GloamKey)); }
+        JellyfinClient Client() { return new JellyfinClient(c.S.GloamServer, GloamSecret.Unprotect(c.S.GloamKey)); }
         public void Say(string s) { if (s == Status) return; Status = s; var h = StatusChanged; if (h != null) h(); }
 
         IEnumerable<FolderModel> Shown()
@@ -516,14 +541,14 @@ namespace HallowFiles
                     }
                 }
                 catch (GloamUnreachable e) { fail = e.Message; refused = e.KeyRefused; }
-                catch (Exception) { fail = "Emby's answer couldn't be read"; }
+                catch (Exception) { fail = "Jellyfin's answer couldn't be read"; }
                 Action apply = () =>
                 {
                     Interlocked.Exchange(ref busy, 0);
                     if (fail != null)
                     {
                         Clear(); failedUntil = DateTime.UtcNow.AddSeconds(RetrySeconds);
-                        Say((refused ? "Emby didn't accept the API key" : "Can't reach the Emby server (" + fail + ")") + " - no badges for now. Last tried " + DateTime.Now.ToString("t", CultureInfo.CurrentCulture) + ".");
+                        Say((refused ? "Jellyfin didn't accept the API key" : "Can't reach the Jellyfin server (" + fail + ")") + " - no badges for now. Last tried " + DateTime.Now.ToString("t", CultureInfo.CurrentCulture) + ".");
                     }
                     else if (Enabled)
                     {
@@ -556,7 +581,7 @@ namespace HallowFiles
         // Settings > Test connection (off the UI thread; the answer goes in the quiet status line)
         public void Test(string server, string key, Action<bool, string> done)
         {
-            var cl = new EmbyClient(server, key);
+            var cl = new JellyfinClient(server, key);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 bool ok = false; string msg;
@@ -565,8 +590,8 @@ namespace HallowFiles
                 else
                 {
                     try { msg = cl.Test(); ok = true; }
-                    catch (GloamUnreachable e) { msg = e.KeyRefused ? "Emby didn't accept the API key" : "Can't reach the Emby server (" + e.Message + ")"; }
-                    catch (Exception) { msg = "Emby's answer couldn't be read - is this an Emby server?"; }
+                    catch (GloamUnreachable e) { msg = e.KeyRefused ? "Jellyfin didn't accept the API key" : "Can't reach the Jellyfin server (" + e.Message + ")"; }
+                    catch (Exception) { msg = "Jellyfin's answer couldn't be read - is this a Jellyfin server?"; }
                 }
                 ui.BeginInvoke(new Action(() => { if (ok) failedUntil = DateTime.MinValue; done(ok, msg); }));
             });

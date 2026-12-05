@@ -149,9 +149,9 @@ namespace HallowFiles
         [DataMember] public string FoldersOnTop = FolderOrder.Auto;   // Keep folders on top: auto (like Explorer: not when sorting by a date) | always | never
         [DataMember] public bool GroupByDate = true;         // Today / Yesterday / ... groups when sorting by a date
         [DataMember] public bool ShowTorrents = true;        // Hallow Torrents' state on the files it downloads (badges, the Torrent column)
-        // ---- 1.9: Gloam (your Emby server) - off until set up
+        // ---- 1.9: Gloam (its Jellyfin server) - off until set up
         [DataMember] public bool GloamOn;                    // "On Gloam" badges on video files and release folders
-        [DataMember] public string GloamServer;              // Emby's address (http://host:8096)
+        [DataMember] public string GloamServer;              // Jellyfin's address (http://host:8096)
         [DataMember] public string GloamKey;                 // the API key, encrypted with Windows' DPAPI for this Windows user ("dpapi:..."); never in plain text
         // ---- Home
         [DataMember] public List<string> Pins;               // null = the default pins (Desktop, Downloads, Documents, Pictures)

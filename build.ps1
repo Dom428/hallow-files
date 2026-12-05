@@ -11,7 +11,7 @@
 #                        Undo on a made-up PC and a FAKE bin; 1.7: Extract to, tag names / Tags column, compare filters and mirror
 #                        with a FAKE bin, network locations with made-up shares that are never looked up; 1.8: date sorting / groups for
 #                        every column and Keep folders on top choice, a 12,000-item temp folder, Hallow Torrents badges on a FAKE Torrents
-#                        pipe - never the real one; 1.9: release-name parsing and "On Gloam" badges against a FAKE Emby on 127.0.0.1 -
+#                        pipe - never the real one; 1.9: release-name parsing and "On Gloam" badges against a FAKE Jellyfin on 127.0.0.1 (1.9.1) -
 #                        never the real Gloam server, never a real API key). Every file the tests
 #                        touch is inside a generated temp folder.
 param([switch]$Tests)

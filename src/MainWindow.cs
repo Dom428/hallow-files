@@ -952,8 +952,8 @@ namespace HallowFiles
             foreach (var sk in new[] { new[] { "date", "1", "newest deleted first" }, new[] { "size", "1", "biggest first" }, new[] { "folder", "0", "by original location" } }) { var s3 = sk; act("Recycle Bin: sort " + s3[2], null, "arrow-down-wide-short", null, () => { ShowBin(t => { }); ActivePane.SetSort(s3[0], s3[1] == "1"); }); }
             act("Settings", null, "gear", null, () => c.OpenSettings(this, null));
             act("Settings: Open folders with Hallow Files", null, "folder-open", null, () => c.OpenSettings(this, "default"));
-            act("Settings: Gloam", null, "film", "Emby server, API key, On Gloam badges", () => c.OpenSettings(this, "gloam"));   // 1.9
-            if (c.Gloam.Enabled) act("Check Gloam again", null, "arrows-rotate", "forget what Emby said and ask again", () => c.Gloam.Refresh());
+            act("Settings: Gloam", null, "film", "Jellyfin server, API key, On Gloam badges", () => c.OpenSettings(this, "gloam"));   // 1.9
+            if (c.Gloam.Enabled) act("Check Gloam again", null, "arrows-rotate", "forget what Jellyfin said and ask again", () => c.Gloam.Refresh());
             act("About Hallow Files / check for updates", null, "circle-info", null, () => c.OpenSettings(this, "about"));
             // settings that flip
             Action<string, bool, Action<bool>> set = (title, on, apply) => l.Add(new PaletteCommand { Title = title, Group = "Setting", Hint = on ? "on - choose to turn off" : "off - choose to turn on", Icon = "sliders", Run = () => { apply(!on); c.S.Save(); }, Order = l.Count });

@@ -1,7 +1,7 @@
 // Hallow Files 1.9 tests: "On Gloam" badges. Release-name parsing on many real-world names, name matching without punctuation / "and" /
 // "&" / accents, resolutions, the server address, the API key with DPAPI (never in settings.json in plain text, never in status.json),
-// and the lookups against a FAKE Emby: an HttpListener on 127.0.0.1 in this test run with a made-up library and a made-up key. The real
-// Gloam / Emby server is never contacted (test mode refuses any host but this PC) and no real API key is used.
+// and the lookups against a FAKE Jellyfin: an HttpListener on 127.0.0.1 in this test run with a made-up library and a made-up key. The real
+// Gloam / Jellyfin server is never contacted (test mode refuses any host but this PC) and no real API key is used.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -27,7 +27,7 @@ namespace HallowFiles.Tests
             Parser19();
             Names19();
             Secret19();
-            using (var emby = new FakeEmby19())
+            using (var emby = new FakeJellyfin19())
             {
                 Client19(emby);
                 Lookup19(emby);
@@ -123,14 +123,15 @@ namespace HallowFiles.Tests
             Ok(GloamNames.Same("Amelie", "Amélie") && GloamNames.Same("Amélie", "AMELIE"), "1.9: accents and case don't matter");
             Ok(GloamNames.Same("Mr Robot", "Mr. Robot") && GloamNames.Same("Spider-Man No Way Home", "Spider-Man: No Way Home") && GloamNames.Same("Grey's Anatomy", "Greys Anatomy"), "1.9: dots, colons, dashes and apostrophes don't matter");
             Ok(GloamNames.Same("Law and Order", "Law & Order") && GloamNames.Same("Law Order", "Law & Order"), "1.9: and / & don't matter");
-            Ok(GloamNames.Same("Doctor Who", "Doctor Who (2005)") && GloamNames.Same("The Office (US)", "The Office (US)") && GloamNames.Same("Office US", "The Office (US)"), "1.9: Emby's \"(2005)\" / \"(US)\" and a leading The");
+            Ok(GloamNames.Same("Doctor Who", "Doctor Who (2005)") && GloamNames.Same("The Office (US)", "The Office (US)") && GloamNames.Same("Office US", "The Office (US)"), "1.9: the library's \"(2005)\" / \"(US)\" and a leading The");
             Ok(!GloamNames.Same("Tulsa King", "Tulsa") && !GloamNames.Same("Ghost", "Ghostland") && !GloamNames.Same("", ""), "1.9: a part of a name is not a match");
             Ok(GloamNames.Resolution(1920, 1080) == 1080 && GloamNames.Resolution(1920, 800) == 1080 && GloamNames.Resolution(3840, 1600) == 2160 && GloamNames.Resolution(1280, 720) == 720 && GloamNames.Resolution(720, 576) == 576 && GloamNames.Resolution(640, 480) == 480 && GloamNames.Resolution(0, 0) == 0, "1.9: resolutions (a 1920x800 film is 1080p, 3840x1600 is 2160p)");
-            Ok(EmbyClient.NormalizeServer("192.168.1.20:8096") == "http://192.168.1.20:8096/emby" && EmbyClient.NormalizeServer("http://192.168.1.20:8096/") == "http://192.168.1.20:8096/emby"
-                && EmbyClient.NormalizeServer("http://192.168.1.20:8096/web/index.html") == "http://192.168.1.20:8096/emby" && EmbyClient.NormalizeServer("https://media.example.test/emby") == "https://media.example.test/emby"
-                && EmbyClient.NormalizeServer("localhost:8096") == "http://localhost:8096/emby" && EmbyClient.NormalizeServer("") == null && EmbyClient.NormalizeServer("ftp://x") == null && EmbyClient.NormalizeServer("http://") == null,
-                "1.9: server addresses (no scheme, a trailing slash, a pasted /web/index.html or /emby)");
-            Ok(Paths.TestMode && EmbyClient.Allowed("http://127.0.0.1:1234/emby") && EmbyClient.Allowed("http://localhost:8096/emby") && !EmbyClient.Allowed("http://192.0.2.10:8096/emby") && !EmbyClient.Allowed("https://media.example.test/emby"), "1.9: test mode only ever talks to this PC");
+            Ok(JellyfinClient.NormalizeServer("192.168.1.20:8096") == "http://192.168.1.20:8096" && JellyfinClient.NormalizeServer("http://192.168.1.20:8096/") == "http://192.168.1.20:8096"
+                && JellyfinClient.NormalizeServer("http://192.168.1.20:8096/web/index.html") == "http://192.168.1.20:8096" && JellyfinClient.NormalizeServer("http://192.168.1.20:8096/web/#/home") == "http://192.168.1.20:8096"
+                && JellyfinClient.NormalizeServer("https://media.example.test/jellyfin/web/") == "https://media.example.test/jellyfin" && JellyfinClient.NormalizeServer("http://192.168.1.20:8096/emby") == "http://192.168.1.20:8096"
+                && JellyfinClient.NormalizeServer("localhost:8096") == "http://localhost:8096" && JellyfinClient.NormalizeServer("") == null && JellyfinClient.NormalizeServer("ftp://x") == null && JellyfinClient.NormalizeServer("http://") == null,
+                "1.9.1: server addresses (no scheme, a trailing slash, a pasted /web/ page, a base path, an old 1.9 /emby)");
+            Ok(Paths.TestMode && JellyfinClient.Allowed("http://127.0.0.1:1234") && JellyfinClient.Allowed("http://localhost:8096") && !JellyfinClient.Allowed("http://192.0.2.10:8096") && !JellyfinClient.Allowed("https://media.example.test"), "1.9: test mode only ever talks to this PC");
             var m = new GloamMatch { State = GloamState.On, Label = "Tulsa King S04E08", GloamRes = 1080, FileRes = 1080 };
             Ok(m.Tip == "Tulsa King S04E08 - on Gloam (1080p)" && m.Text == "On Gloam", "1.9: the tooltip: " + m.Tip);
             var lo = new GloamMatch { State = GloamState.Lower, Label = "Ghostland (2018)", GloamRes = 720, FileRes = 1080 };
@@ -175,12 +176,12 @@ namespace HallowFiles.Tests
             finally { if (keepText != null) File.WriteAllText(f, keepText); else if (File.Exists(f)) File.Delete(f); }
         }
 
-        // ---------------- a FAKE Emby: Emby's REST paths and fields, a made-up library, a made-up key (127.0.0.1 only)
-        sealed class FakeEmby19 : IDisposable
+        // ---------------- a FAKE Jellyfin: Jellyfin's REST paths and fields, a made-up library, a made-up key (127.0.0.1 only)
+        sealed class FakeJellyfin19 : IDisposable
         {
             readonly HttpListener http = new HttpListener(); readonly Thread t; public readonly int Port; public string Url { get { return "http://127.0.0.1:" + Port; } }
-            public readonly List<string> Seen = new List<string>(); public int DelayMs; public string Token = Key19; public int Unauthorized; public bool SawKeyInUrl;
-            public FakeEmby19()
+            public readonly List<string> Seen = new List<string>(); public int DelayMs; public string Token = Key19; public int Unauthorized, UsersAsked, WithoutUser; public bool SawKeyInUrl;
+            public FakeJellyfin19()
             {
                 var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); Port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
                 http.Prefixes.Add("http://127.0.0.1:" + Port + "/"); http.Start();
@@ -193,8 +194,11 @@ namespace HallowFiles.Tests
                 var q = ctx.Request.Url.PathAndQuery; string body; int code = 200;
                 if (q.IndexOf(Key19, StringComparison.OrdinalIgnoreCase) >= 0 || q.IndexOf("api_key", StringComparison.OrdinalIgnoreCase) >= 0) SawKeyInUrl = true;
                 if (DelayMs > 0) Thread.Sleep(DelayMs);
-                if (ctx.Request.Headers["X-Emby-Token"] != Token) { code = 401; body = "Access token is invalid or expired."; Interlocked.Increment(ref Unauthorized); }
-                else { lock (Seen) Seen.Add(Uri.UnescapeDataString(q)); body = Answer(q, out code); }
+                // Jellyfin's header: Authorization: MediaBrowser ..., Token="<key>"
+                var auth = ctx.Request.Headers["Authorization"] ?? ""; var tk = Regex.Match(auth, "^MediaBrowser .*Token=\"([^\"]*)\"");
+                if (!tk.Success || tk.Groups[1].Value != Token) { code = 401; body = "Access token is invalid or expired."; Interlocked.Increment(ref Unauthorized); }
+                else if (q.Split('?')[0].Equals("/Users", StringComparison.OrdinalIgnoreCase)) { Interlocked.Increment(ref UsersAsked); body = "[{\"Id\":\"u-kid\",\"Policy\":{\"IsAdministrator\":false,\"IsDisabled\":false}},{\"Id\":\"u-old\",\"Policy\":{\"IsAdministrator\":true,\"IsDisabled\":true}},{\"Id\":\"u-admin\",\"Policy\":{\"IsAdministrator\":true,\"IsDisabled\":false}}]"; }
+                else { lock (Seen) Seen.Add(Uri.UnescapeDataString(q)); if (q.StartsWith("/Items", StringComparison.OrdinalIgnoreCase) && Arg(q, "UserId") == null) Interlocked.Increment(ref WithoutUser); body = Answer(q, out code); }
                 try
                 {
                     var b = Encoding.UTF8.GetBytes(body); ctx.Response.StatusCode = code; ctx.Response.ContentType = code == 200 ? "application/json" : "text/plain";
@@ -202,7 +206,7 @@ namespace HallowFiles.Tests
                 }
                 catch { }
             }
-            sealed class It { public string Id, Name, Type, Series; public int Year, S = -1, E = -1, EEnd = -1, W, H; }
+            sealed class It { public string Id, Name, Type, Series; public bool AdminOnly; public int Year, S = -1, E = -1, EEnd = -1, W, H; }
             static readonly List<It> Lib = MakeLib();
             static List<It> MakeLib()
             {
@@ -214,6 +218,7 @@ namespace HallowFiles.Tests
                     new It { Id = "m5", Name = "Blade Runner 2049", Type = "Movie", Year = 2017, W = 1920, H = 804 },
                     new It { Id = "m6", Name = "Amélie", Type = "Movie", Year = 2001, W = 1920, H = 1040 },
                     new It { Id = "m7", Name = "Dune: Part Two", Type = "Movie", Year = 2024, W = 1920, H = 800 },
+                    new It { Id = "m8", Name = "A Christmas Story", Type = "Movie", Year = 1983, W = 1920, H = 1080, AdminOnly = true },   // a folder Jellyfin leaves out without a user
                     new It { Id = "s1", Name = "Tulsa King", Type = "Series", Year = 2022 },
                     new It { Id = "s2", Name = "12.12.12", Type = "Series", Year = 2023 },
                     new It { Id = "s3", Name = "Georgie & Mandy's First Marriage", Type = "Series", Year = 2024 },
@@ -245,13 +250,14 @@ namespace HallowFiles.Tests
             {
                 code = 200;
                 var path = q.Split('?')[0];
-                if (!path.StartsWith("/emby/", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }
-                if (path.Equals("/emby/System/Info", StringComparison.OrdinalIgnoreCase)) return "{\"ServerName\":\"Fake Gloam\",\"Version\":\"4.8.10.0\",\"Id\":\"made-up\"}";
-                if (!path.Equals("/emby/Items", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }
+                if (path.StartsWith("/emby/", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }   // Jellyfin has no /emby paths
+                if (path.Equals("/System/Info", StringComparison.OrdinalIgnoreCase)) return "{\"ServerName\":\"Fake Gloam\",\"Version\":\"10.11.0\",\"Id\":\"made-up\"}";
+                if (!path.Equals("/Items", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }
                 IEnumerable<It> r = Lib;
+                var user = Arg(q, "UserId"); if (user != "u-admin") r = r.Where(i => !i.AdminOnly);
                 var types = Arg(q, "IncludeItemTypes"); if (types != null) r = r.Where(i => types.Split(',').Contains(i.Type));
                 var parent = Arg(q, "ParentId"); if (parent != null) r = r.Where(i => i.Series == parent);
-                var term = Arg(q, "SearchTerm"); if (term != null) r = r.Where(i => Fold(i.Name).Contains(Fold(term)));   // like Emby: case and accents don't matter
+                var term = Arg(q, "SearchTerm"); if (term != null) r = r.Where(i => Fold(i.Name).Contains(Fold(term)));   // like Jellyfin: case and accents don't matter
                 var years = Arg(q, "Years"); if (years != null) { var ys = years.Split(',').Select(int.Parse).ToList(); r = r.Where(i => ys.Contains(i.Year)); }
                 var list = r.ToList();
                 return "{\"Items\":[" + string.Join(",", list.Select(Json)) + "],\"TotalRecordCount\":" + list.Count + "}";
@@ -259,29 +265,31 @@ namespace HallowFiles.Tests
             public void Dispose() { try { http.Stop(); http.Close(); } catch { } }
         }
 
-        static void Client19(FakeEmby19 emby)
+        static void Client19(FakeJellyfin19 emby)
         {
-            var cl = new EmbyClient(emby.Url, Key19);
-            Ok(cl.Base == emby.Url + "/emby" && cl.Test() == "Connected to Fake Gloam (Emby 4.8.10.0)", "1.9: Test connection against the fake Emby: " + cl.Test());
+            var cl = new JellyfinClient(emby.Url, Key19);
+            Ok(cl.Base == emby.Url && cl.Test() == "Connected to Fake Gloam (Jellyfin 10.11.0)", "1.9.1: Test connection against the fake Jellyfin (no /emby): " + cl.Test());
             var mv = cl.Search("Movie", "The Tunnel", 2011);
             Ok(mv.Count == 1 && mv[0].Year == 2011 && mv[0].Resolution == 1080, "1.9: movies by name and year (the years either side asked too)");
             var se = cl.Search("Series", "Tulsa King", 0);
             Ok(se.Count == 1 && se[0].Id == "s1", "1.9: series by name");
             var eps = cl.Episodes("s1");
             Ok(eps.Count == 11 && eps.Any(e => e.Season == 4 && e.Episode == 8 && e.Resolution == 1080) && eps.Any(e => e.Season == 4 && e.Episode == 7 && e.Resolution == 720), "1.9: the series' episodes with ParentIndexNumber / IndexNumber and their video size");
-            Ok(!emby.SawKeyInUrl, "1.9: the key goes in the X-Emby-Token header, never in the address");
-            bool refused = false; try { new EmbyClient(emby.Url, "wrong-made-up-key").Test(); } catch (GloamUnreachable e) { refused = e.KeyRefused; }
-            Ok(refused && emby.Unauthorized > 0, "1.9: a wrong key: Emby says 401 -> \"didn't accept the API key\"");
-            bool noKey = false; try { new EmbyClient(emby.Url, null).Test(); } catch (GloamUnreachable e) { noKey = e.KeyRefused; }
+            Ok(!emby.SawKeyInUrl, "1.9.1: the key goes in Jellyfin's Authorization header, never in the address");
+            var hidden = cl.Search("Movie", "A Christmas Story", 1983);
+            Ok(hidden.Count == 1 && hidden[0].Id == "m8" && emby.WithoutUser == 0 && emby.UsersAsked == 1, "1.9.1: listed as the (enabled) administrator, so a folder Jellyfin hides without a user is found; the users are asked once");
+            bool refused = false; try { new JellyfinClient(emby.Url, "wrong-made-up-key").Test(); } catch (GloamUnreachable e) { refused = e.KeyRefused; }
+            Ok(refused && emby.Unauthorized > 0, "1.9: a wrong key: Jellyfin says 401 -> \"didn't accept the API key\"");
+            bool noKey = false; try { new JellyfinClient(emby.Url, null).Test(); } catch (GloamUnreachable e) { noKey = e.KeyRefused; }
             Ok(noKey, "1.9: no key: nothing is asked");
             bool blocked = false;
-            try { new EmbyClient("http://192.0.2.10:8096", Key19).Test(); } catch (GloamUnreachable e) { blocked = e.Message.Contains("test mode"); }
+            try { new JellyfinClient("http://192.0.2.10:8096", Key19).Test(); } catch (GloamUnreachable e) { blocked = e.Message.Contains("test mode"); }
             Ok(blocked, "1.9: in test mode another host is refused before any connection");
         }
 
-        static void Lookup19(FakeEmby19 emby)
+        static void Lookup19(FakeJellyfin19 emby)
         {
-            var cl = new EmbyClient(emby.Url, Key19);
+            var cl = new JellyfinClient(emby.Url, Key19);
             var lk = new GloamLookup();
             Func<string, bool, GloamMatch> m = (n, d) => lk.Match(cl, ReleaseName.Parse(n, d));
             Action<string, bool, GloamState, string> want = (n, d, st, tip) => { var g = m(n, d); Ok(g != null && g.State == st && (tip == null || g.Tip == tip), "1.9 lookup: " + n + " -> " + (g == null ? "null" : g.Tip)); };
@@ -293,7 +301,7 @@ namespace HallowFiles.Tests
             want("Tulsa.King.S05.1080p.WEB.h264-ETHEL", true, GloamState.NotYet, null);
             want("The Tunnel (2011) [1080p] [BluRay] [5.1] [YTS.MX]", true, GloamState.On, "The Tunnel (2011) - on Gloam (1080p)");
             want("The.Tunnel.2019.1080p.WEB", true, GloamState.Lower, "The Tunnel (2019) - on Gloam in lower quality (720p; this one is 1080p)");   // the right year's copy
-            want("The.Tunnel.2012.1080p.BluRay", true, GloamState.On, null);   // a year out (release vs Emby's year)
+            want("The.Tunnel.2012.1080p.BluRay", true, GloamState.On, null);   // a year out (release vs Jellyfin's year)
             want("The.Tunnel.2005.1080p.BluRay", true, GloamState.NotYet, null);   // a different film of the same name
             want("Ghostland.2018.1080p.BluRay.x265-RARBG", true, GloamState.Lower, "Ghostland (2018) - on Gloam in lower quality (720p; this one is 1080p)");
             want("1917.2019.1080p.BluRay.x264-SPARKS.mkv", false, GloamState.On, "1917 (2019) - on Gloam (2160p)");
@@ -326,7 +334,7 @@ namespace HallowFiles.Tests
             finally { GloamLookup.Now = keepNow; }
             emby.Reset(); fresh.Forget(); fresh.Match(cl, ReleaseName.Parse("Tulsa.King.S04E01.1080p.mkv", false));
             Ok(emby.Seen.Count == 2, "1.9: Check again now forgets the answers");
-            // the "and / &" fallback: Emby's own search can't find "Georgie and Mandys", so the longest word is asked and names compared here
+            // the "and / &" fallback: Jellyfin's own search can't find "Georgie and Mandys", so the longest word is asked and names compared here
             emby.Reset(); new GloamLookup().Match(cl, ReleaseName.Parse("Georgie.and.Mandys.First.Marriage", true));
             Ok(emby.Seen.Any(s => s.Contains("SearchTerm=Georgie and Mandys First Marriage")) && emby.Seen.Any(s => s.Contains("SearchTerm=marriage")), "1.9: punctuation-insensitive search: the title, then its longest word");
         }
@@ -338,13 +346,13 @@ namespace HallowFiles.Tests
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) { var r = FindTagged(VisualTreeHelper.GetChild(d, i), tag); if (r != null) return r; }
             return null;
         }
-        static Controller Gloam19Controller(FakeEmby19 emby)
+        static Controller Gloam19Controller(FakeJellyfin19 emby)
         {
             var c = new Controller(false, new FakeFileOps()); c.S.ShowTorrents = false;
             c.S.GloamServer = emby == null ? null : emby.Url; c.S.GloamKey = GloamSecret.Protect(Key19); c.S.GloamOn = true;
             return c;
         }
-        static void Window19(FakeEmby19 emby)
+        static void Window19(FakeJellyfin19 emby)
         {
             var dir = Sub("v19 downloads");
             foreach (var d in new[] { "The Tunnel (2011) [1080p] [BluRay] [5.1] [YTS.MX]", "Ghostland.2018.1080p.BluRay.x265-RARBG", "Georgie.and.Mandys.First.Marriage", "Lisbon photos" }) Directory.CreateDirectory(Path.Combine(dir, d));
@@ -390,19 +398,19 @@ namespace HallowFiles.Tests
                 Ok(sj.IndexOf(Key19, StringComparison.Ordinal) < 0, "1.9: settings.json never has the key in plain text");
                 // Check again now: asked again
                 emby.Reset(); c.Gloam.Refresh(); WaitFor(() => emby.Seen.Count > 0 && !c.Gloam.Busy, 8000);
-                Ok(emby.Seen.Count >= 2 && ep.Gloam != null, "1.9 window: Check again now asks Emby again (" + emby.Seen.Count + " requests)");
+                Ok(emby.Seen.Count >= 2 && ep.Gloam != null, "1.9 window: Check again now asks Jellyfin again (" + emby.Seen.Count + " requests)");
                 // off: badges go, nothing is asked
                 c.SetGloamOn(false); DoEvents();
                 Ok(ep.Gloam == null && gh.Gloam == null, "1.9 window: switched off: no badges");
                 emby.Reset(); c.Gloam.Kick(); p.Refresh(); WaitFor(() => !p.Active.Model.Loading, 4000); Thread.Sleep(300); DoEvents();
-                Ok(emby.Seen.Count == 0 && emby.Unauthorized == 0, "1.9 window: switched off: Emby is never asked");
+                Ok(emby.Seen.Count == 0 && emby.Unauthorized == 0, "1.9 window: switched off: Jellyfin is never asked");
                 c.SetGloamOn(true); WaitFor(() => p.Active.Model.Find("Night.Sky.S01E05.1080p.mkv").Gloam != null, 8000);
                 Ok(p.Active.Model.Find("Night.Sky.S01E05.1080p.mkv").Gloam != null, "1.9 window: on again: the badges come back");
-                // a slow Emby never slows the listing
+                // a slow Jellyfin never slows the listing
                 emby.DelayMs = 1500; c.Gloam.Lookup.Forget();
                 var sw = Stopwatch.StartNew(); p.Refresh(); WaitFor(() => !p.Active.Model.Loading, 4000); var listMs = sw.ElapsedMilliseconds;
-                Ok(listMs < 1200 && p.Active.Model.Find("notes.txt") != null, "1.9 window: with Emby taking 1.5 s per answer the folder still lists in " + listMs + " ms");
-                var uiSw = Stopwatch.StartNew(); DoEvents(); Ok(uiSw.ElapsedMilliseconds < 500, "1.9 window: ...and the window stays responsive while Emby is asked");
+                Ok(listMs < 1200 && p.Active.Model.Find("notes.txt") != null, "1.9 window: with Jellyfin taking 1.5 s per answer the folder still lists in " + listMs + " ms");
+                var uiSw = Stopwatch.StartNew(); DoEvents(); Ok(uiSw.ElapsedMilliseconds < 500, "1.9 window: ...and the window stays responsive while Jellyfin is asked");
                 WaitFor(() => !c.Gloam.Busy, 30000); emby.DelayMs = 0;
                 Ok(asked == 0, "1.9 window: no dialog at all");
             }
@@ -419,23 +427,23 @@ namespace HallowFiles.Tests
             finally { Close(w2); }
         }
 
-        static void Settings19(FakeEmby19 emby)
+        static void Settings19(FakeJellyfin19 emby)
         {
             var c = new Controller(false, new FakeFileOps()); c.S.ShowTorrents = false; c.S.GloamOn = false; c.S.GloamServer = null; c.S.GloamKey = null;
             var sw = new SettingsWindow(c, null); sw.Go("gloam");
             try
             {
                 Ok(!c.Gloam.SetUp && !sw.GloamSwitch.IsEnabled && sw.GloamSwitch.IsChecked != true, "1.9 settings: off and the switch can't turn on until set up");
-                Ok(sw.GloamKeyBox is PasswordBox && AutomationProperties.GetName(sw.GloamKeyBox) == "Emby API key" && AutomationProperties.GetName(sw.GloamServerBox) == "Emby server address", "1.9 settings: the key is a masked field; both fields have names for screen readers");
+                Ok(sw.GloamKeyBox is PasswordBox && AutomationProperties.GetName(sw.GloamKeyBox) == "Jellyfin API key" && AutomationProperties.GetName(sw.GloamServerBox) == "Jellyfin server address", "1.9 settings: the key is a masked field; both fields have names for screen readers");
                 // Test connection with what's typed (nothing saved yet)
                 sw.GloamServerBox.Text = emby.Url; sw.GloamKeyBox.Password = Key19;
                 sw.GloamTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 WaitFor(() => sw.GloamStatusLine.Text.StartsWith("Connected"), 8000);
-                Ok(sw.GloamStatusLine.Text == "Connected to Fake Gloam (Emby 4.8.10.0)", "1.9 settings: Test connection: " + sw.GloamStatusLine.Text);
+                Ok(sw.GloamStatusLine.Text == "Connected to Fake Gloam (Jellyfin 10.11.0)", "1.9 settings: Test connection: " + sw.GloamStatusLine.Text);
                 Ok(!c.S.GloamOn && c.S.GloamKey == null, "1.9 settings: testing saves nothing");
                 sw.GloamKeyBox.Password = "wrong-made-up-key"; sw.GloamTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 WaitFor(() => sw.GloamStatusLine.Text.Contains("API key"), 8000);
-                Ok(sw.GloamStatusLine.Text == "Emby didn't accept the API key", "1.9 settings: a wrong key, quietly: " + sw.GloamStatusLine.Text);
+                Ok(sw.GloamStatusLine.Text == "Jellyfin didn't accept the API key", "1.9 settings: a wrong key, quietly: " + sw.GloamStatusLine.Text);
                 // Save: the key is stored encrypted, the field is cleared, the switch can turn on
                 sw.GloamKeyBox.Password = Key19; sw.GloamSave.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 Ok(c.Gloam.SetUp && c.S.GloamKey.StartsWith("dpapi:") && GloamSecret.Unprotect(c.S.GloamKey) == Key19 && sw.GloamKeyBox.Password.Length == 0 && sw.GloamSwitch.IsEnabled && !c.S.GloamOn, "1.9 settings: Save stores the key with DPAPI, clears the field; badges stay off until switched on");
@@ -462,13 +470,13 @@ namespace HallowFiles.Tests
             try
             {
                 WaitFor(() => c.Gloam.Status != null, 10000); DoEvents();
-                Ok(c.Gloam.Status != null && c.Gloam.Status.StartsWith("Can't reach the Emby server"), "1.9 unreachable: one quiet status line: " + c.Gloam.Status);
+                Ok(c.Gloam.Status != null && c.Gloam.Status.StartsWith("Can't reach the Jellyfin server"), "1.9 unreachable: one quiet status line: " + c.Gloam.Status);
                 Ok(p.Active.Model.All.All(e => e.Gloam == null), "1.9 unreachable: no badges");
                 Ok(asked == 0 && p.Active.Model.Error == null, "1.9 unreachable: no popup, no folder error");
                 int passes = c.Gloam.Passes; c.Gloam.Kick(); p.Refresh(); WaitFor(() => !p.Active.Model.Loading, 4000); DoEvents();
                 Ok(c.Gloam.Passes == passes, "1.9 unreachable: not asked again for a minute (opening folders stays quiet)");
                 var sw = new SettingsWindow(c, null); sw.Go("gloam");
-                Ok(sw.GloamStatusLine.Text.StartsWith("Can't reach the Emby server"), "1.9 unreachable: Settings > Gloam shows the line");
+                Ok(sw.GloamStatusLine.Text.StartsWith("Can't reach the Jellyfin server"), "1.9 unreachable: Settings > Gloam shows the line");
                 sw.Close();
             }
             finally { Close(w); c.Gloam.Stop(); Ask.Answer = keepAnswer; }

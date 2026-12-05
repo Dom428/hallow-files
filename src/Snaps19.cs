@@ -1,6 +1,6 @@
 // Hallow Files 1.9 - "--snap <folder> --only v19": the "On Gloam" badges on a made-up Downloads folder (details, icons, dual pane, next
 // to a Hallow Torrents badge), a badge's tooltip, and Settings > Gloam (not set up / connected / unreachable), dark and light, normal and
-// narrow. Emby's answers are made up here (EmbyClient.FakeGet): no connection is opened, no key is used.
+// narrow. Jellyfin's answers are made up here (JellyfinClient.FakeGet): no connection is opened, no key is used.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,7 +19,7 @@ namespace HallowFiles
         {
             Places.FakeSource = FakePlaces;
             DateGroups.Now = () => T0;
-            EmbyClient.FakeGet = FakeEmby19;
+            JellyfinClient.FakeGet = FakeJellyfin19;
             TorrentLink.FakeReply = () => "ok {\"count\":1,\"torrents\":[{\"hash\":\"ab12\",\"name\":\"Tulsa.King.S04E09.1080p.HEVC.x265-MeGusta[EZTVx.to].mkv\",\"savePath\":" + Family.Json(Dl) +
                 ",\"state\":\"Downloading\",\"status\":\"downloading\",\"progress\":0.45,\"downBps\":3355443,\"upBps\":0,\"eta\":600,\"paused\":false,\"complete\":false}]}";
             foreach (var light in new[] { false, true })
@@ -60,7 +60,7 @@ namespace HallowFiles
                     var w4 = shot("details", false);
                     var sw = c.OpenSettings(null, "gloam");
                     Snap.Save(sw, Path.Combine(od, "settings-gloam-" + tag + ".png"), wide ? 860 : 640, 0);
-                    c.Gloam.Say("Can't reach the Emby server (can't connect) - no badges for now. Last tried " + new DateTime(2026, 12, 5, 14, 2, 0).ToString("t", CultureInfo.CurrentCulture) + ".");
+                    c.Gloam.Say("Can't reach the Jellyfin server (can't connect) - no badges for now. Last tried " + new DateTime(2026, 12, 5, 14, 2, 0).ToString("t", CultureInfo.CurrentCulture) + ".");
                     sw.Go("gloam");
                     Snap.Save(sw, Path.Combine(od, "settings-gloam-unreachable-" + tag + ".png"), wide ? 860 : 640, 0);
                     c.S.GloamOn = false; c.S.GloamServer = null; c.S.GloamKey = null; c.Gloam.Say(null); sw.Go("gloam");
@@ -68,7 +68,7 @@ namespace HallowFiles
                     sw.Close(); w4.ClosingForQuit = true; w4.Close();
                 }
             }
-            DateGroups.Now = () => DateTime.Now; EmbyClient.FakeGet = null; TorrentLink.FakeReply = null;
+            DateGroups.Now = () => DateTime.Now; JellyfinClient.FakeGet = null; TorrentLink.FakeReply = null;
             Console.WriteLine("1.9 snapshots in " + dir);
         }
         // a tooltip as the theme draws it (a ToolTip itself can't sit in a window's tree)
@@ -103,10 +103,11 @@ namespace HallowFiles
                 F(f, "Night.Sky.S01E05.1080p.mkv", 1610000000, 7),
                 D(f, "Lisbon photos", 8, -1), F(f, "invoice-1182.pdf", 48211, 9), F(f, "clip.mp4", 48211000, 10), F(f, "notes.txt", 920, 11) };
         }
-        // a made-up Emby library, answered the way Emby's REST API answers (only the fields the badges read)
-        static string FakeEmby19(string q)
+        // a made-up Jellyfin library, answered the way Jellyfin's REST API answers (only the fields the badges read)
+        static string FakeJellyfin19(string q)
         {
-            if (q.StartsWith("/System/Info")) return "{\"ServerName\":\"Gloam\",\"Version\":\"4.8.10.0\"}";
+            if (q.StartsWith("/System/Info")) return "{\"ServerName\":\"Gloam\",\"Version\":\"10.11.0\"}";
+            if (q.StartsWith("/Users")) return "[{\"Id\":\"u1\",\"Policy\":{\"IsAdministrator\":true,\"IsDisabled\":false}}]";
             Func<string, string> arg = k => { var m = Regex.Match(q, "[?&]" + k + "=([^&]*)"); return m.Success ? Uri.UnescapeDataString(m.Groups[1].Value) : null; };
             Func<string, string, string, int, int, int, int, int, string> item = (id, name, type, year, s, e, w, h) =>
                 "{\"Id\":\"" + id + "\",\"Name\":" + Family.Json(name) + ",\"Type\":\"" + type + "\"" + (year > 0 ? ",\"ProductionYear\":" + year : "") + (s >= 0 ? ",\"ParentIndexNumber\":" + s + ",\"IndexNumber\":" + e : "") +

@@ -10,6 +10,17 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.9.1 - On Gloam uses Jellyfin
+
+- 1.9 was written while Gloam's library was on Emby; Gloam moved to **Jellyfin** in November 2026, so Settings > Gloam now asks
+  for **Jellyfin's** address and API key. The address is used as it is (no `/emby` on the end; a pasted `.../web/` page or an
+  old 1.9 `/emby` address is fine), the key goes in Jellyfin's `Authorization: MediaBrowser Token="..."` header (never in a URL),
+  and the library is looked up **as an administrator** - without a user Jellyfin leaves some folders out. Same badges, same
+  caching, still read-only.
+- Set up: in Jellyfin's web page, Dashboard > **API Keys** > **+**, call it Hallow Files; in Hallow Files, Settings > Gloam: the
+  address you open Jellyfin with on your network (e.g. `http://192.168.1.20:8096`), paste the key, Save, Test connection
+  ("Connected to <server> (Jellyfin ...)"), then turn on the badges.
+
 ## What's new in 1.9 - On Gloam
 
 - **On Gloam badges**: video files and release folders get a small Gloam mark saying whether they're already in Gloam's Emby

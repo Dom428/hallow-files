@@ -1,16 +1,21 @@
-HALLOW FILES 1.9 - a faster file manager for Windows 11
+HALLOW FILES 1.9.1 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
 
+NEW IN 1.9.1
+- On Gloam talks to Gloam's Jellyfin server (1.9 was still set up for Emby, which Gloam no longer uses). In Settings > Gloam
+  enter Jellyfin's address (e.g. http://192.168.1.20:8096) and an API key from Jellyfin (Dashboard > API Keys > +).
+  The library is looked up as an administrator, so no folder is left out.
+
 NEW IN 1.9 - ON GLOAM
 - Video files and release folders get a small Gloam badge: On Gloam, On Gloam in lower quality (with Gloam's resolution), or
   Not on Gloam yet. Hover it to see what it matched, e.g. "Tulsa King S04E08 - on Gloam (1080p)". Release names like
   Tulsa.King.S04E08.1080p... or "The Tunnel (2011) [1080p]" are understood; dots, punctuation and "and" / "&" don't matter.
-- Off until you set it up in Settings > Gloam: the Emby address (e.g. http://192.168.1.20:8096) and an API key from Emby
-  (Settings > Advanced > API Keys > New API Key). The key is stored encrypted with Windows' DPAPI and never shown again or logged.
+- Off until you set it up in Settings > Gloam: the Jellyfin address (e.g. http://192.168.1.20:8096) and an API key from Jellyfin
+  (Dashboard > API Keys > +). The key is stored encrypted with Windows' DPAPI and never shown again or logged.
   Test connection, Check again now. If the server can't be reached there are just no badges - no popups.
 
 NEW IN 1.8.1

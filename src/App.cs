@@ -26,7 +26,7 @@ namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.9";
+        public const string Version = "1.9.1";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -60,7 +60,7 @@ namespace HallowFiles
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v18") { Snaps.V18(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v181": just the 1.8.1 dialogs (Hallow's own, instead of Windows' MessageBox)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v181") { Snaps.V181(sa, args[si + 1]); return 0; }
-                // "--snap <folder> --only v19": just the 1.9 views (On Gloam badges from a made-up Emby library, Settings > Gloam)
+                // "--snap <folder> --only v19": just the 1.9 views (On Gloam badges from a made-up Jellyfin library, Settings > Gloam)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v19") { Snaps.V19(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
@@ -151,7 +151,7 @@ namespace HallowFiles
             Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
             Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
             Torrents = new TorrentWatch(this, ui);   // 1.8: Hallow Torrents' badges (asks its pipe only while a folder with torrent items is shown)
-            Gloam = new GloamWatch(this, ui);         // 1.9: "On Gloam" badges (Emby, off until set up; asked once a folder is listed)
+            Gloam = new GloamWatch(this, ui);         // 1.9: "On Gloam" badges (Jellyfin, off until set up; asked once a folder is listed)
         }
         public TorrentWatch Torrents;
         public GloamWatch Gloam;
