@@ -11,7 +11,8 @@
 #                        Undo on a made-up PC and a FAKE bin; 1.7: Extract to, tag names / Tags column, compare filters and mirror
 #                        with a FAKE bin, network locations with made-up shares that are never looked up; 1.8: date sorting / groups for
 #                        every column and Keep folders on top choice, a 12,000-item temp folder, Hallow Torrents badges on a FAKE Torrents
-#                        pipe - never the real one). Every file the tests
+#                        pipe - never the real one; 1.9: release-name parsing and "On Gloam" badges against a FAKE Emby on 127.0.0.1 -
+#                        never the real Gloam server, never a real API key). Every file the tests
 #                        touch is inside a generated temp folder.
 param([switch]$Tests)
 $ErrorActionPreference = 'Stop'
@@ -21,7 +22,7 @@ $src = Join-Path $PSScriptRoot 'src'
 $out = Join-Path $PSScriptRoot 'HallowFiles.exe'
 $refs = "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll",
     "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll", "$fw\System.Runtime.Serialization.dll", "$fw\System.Core.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll",
-    "$fw\System.Web.Extensions.dll"
+    "$fw\System.Web.Extensions.dll", "$fw\System.Security.dll"   # 1.9: System.Security = DPAPI for the Gloam API key
 $common = @('/nologo', '/optimize+', "/win32icon:$src\hallow.ico", "/resource:$src\Theme.xaml,HallowFiles.Theme.xaml", "/resource:$src\hallow.ico,HallowFiles.hallow.ico") + ($refs | ForEach-Object { "/reference:$_" })
 $files = Get-ChildItem $src -Filter *.cs | ForEach-Object FullName
 & "$fw\csc.exe" @($common + @('/target:winexe', "/out:$out", '/main:HallowFiles.Program') + $files)

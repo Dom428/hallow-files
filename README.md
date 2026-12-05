@@ -10,6 +10,27 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.9 - On Gloam
+
+- **On Gloam badges**: video files and release folders get a small Gloam mark saying whether they're already in Gloam's Emby
+  library - a filled crescent for **On Gloam**, an amber one with Gloam's resolution (e.g. 720p) for **On Gloam in lower quality**,
+  and an outline for **Not on Gloam yet**. Hover one to see what it matched: *Tulsa King S04E08 - on Gloam (1080p)*.
+- Release names are understood the way they're written: `Tulsa.King.S04E08.1080p.HEVC.x265-MeGusta[EZTVx.to].mkv` is Tulsa King
+  S4 E8 in 1080p, `The Tunnel (2011) [1080p] [BluRay] [5.1] [YTS.MX]` and `Ghostland.2018.1080p.BluRay.x265-RARBG` are films with
+  their year, `Tulsa.King.S04.1080p...` is a season (how many episodes Gloam has), `12.12.12.S01E04` is the series "12.12.12".
+  Names match without caring about dots, punctuation, accents or "and" / "&" (`Georgie.and.Mandys.First.Marriage` = *Georgie &
+  Mandy's First Marriage*). Other files and plain folders get no badge.
+- **Settings > Gloam**: your Emby server's address, an API key (masked, stored with Windows' own DPAPI for your Windows user only -
+  never shown again, never in a log, status.json or a crash report), **Test connection**, **Check again now**, and the on / off
+  switch - off until a server and key are saved.
+- Quiet and quick: each folder is asked in one batch on a background thread once it's listed (never while it lists), using Emby's
+  own REST API (movies by name and year, series by name, then the episode); answers are kept for 10 minutes. If the server can't
+  be reached there are simply no badges - no popups, one line in Settings - and it isn't asked again for a minute. Hallow Files
+  only reads from Emby; it never changes anything there.
+- Set up: in Emby's web page, Settings (the gear) > Advanced > **API Keys** > **New API Key** (call it Hallow Files); in Hallow Files,
+  Settings > Gloam: the address you open Emby with (e.g. `http://192.168.1.20:8096`, or `http://localhost:8096` on the Emby PC),
+  paste the key, Save, Test connection, then turn on the badges.
+
 ## What's new in 1.8.1
 
 - Questions and messages (Empty the Recycle Bin, Move duplicates to the Recycle Bin, Copy newer, copy to the other pane, a folder

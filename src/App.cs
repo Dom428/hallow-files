@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.8.1.0")]
-[assembly: AssemblyFileVersion("1.8.1.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
+[assembly: AssemblyFileVersion("1.9.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.8.1";
+        public const string Version = "1.9";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -60,6 +60,8 @@ namespace HallowFiles
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v18") { Snaps.V18(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v181": just the 1.8.1 dialogs (Hallow's own, instead of Windows' MessageBox)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v181") { Snaps.V181(sa, args[si + 1]); return 0; }
+                // "--snap <folder> --only v19": just the 1.9 views (On Gloam badges from a made-up Emby library, Settings > Gloam)
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v19") { Snaps.V19(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
             var folder = args.FirstOrDefault(a => !a.StartsWith("--"));
@@ -149,8 +151,13 @@ namespace HallowFiles
             Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
             Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
             Torrents = new TorrentWatch(this, ui);   // 1.8: Hallow Torrents' badges (asks its pipe only while a folder with torrent items is shown)
+            Gloam = new GloamWatch(this, ui);         // 1.9: "On Gloam" badges (Emby, off until set up; asked once a folder is listed)
         }
         public TorrentWatch Torrents;
+        public GloamWatch Gloam;
+        // 1.9: "Show On Gloam badges" on / off (only once a server and key are saved), and the server / key changed (answers forgotten, asked again)
+        public void SetGloamOn(bool on) { S.GloamOn = on && Gloam.SetUp; S.Save(); if (S.GloamOn) Gloam.Refresh(); else Gloam.Kick(); }
+        public void GloamChanged() { if (!Gloam.SetUp) S.GloamOn = false; S.Save(); Gloam.Refresh(); }
         // 1.8: "Keep folders on top" / "Group by date" changed - every pane in every window follows
         public void ListPrefsChanged() { foreach (var w in AllWindows()) foreach (var p in w.Panes) p.ApplyListPrefs(); }
         // the open windows (also ones made without Show - tests, --snap)
@@ -791,7 +798,7 @@ namespace HallowFiles
             if (exiting) return; exiting = true;
             if (Windows.Count > 0) SaveSessionNow();
             foreach (var j in Jobs.ToList()) j.Cancel();
-            Torrents.Stop();
+            Torrents.Stop(); Gloam.Stop();
             try { WriteStatusNow(); } catch { }
             Family.Stopping = true;
             // a copy still running (Windows' own dialog may be up): wait for it, then go

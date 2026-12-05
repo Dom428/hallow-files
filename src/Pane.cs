@@ -51,7 +51,7 @@ namespace HallowFiles
         public static DataTemplate NameCell()
         {
             return T("<DockPanel Opacity=\"{Binding Opacity}\" Margin=\"4,0,0,0\"><Image Source=\"{Binding Icon}\" Width=\"16\" Height=\"16\" Margin=\"0,0,8,0\" DockPanel.Dock=\"Left\" RenderOptions.BitmapScalingMode=\"HighQuality\"/>" +
-                Dots.Replace("{0}", "DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\"") + TorrentBadge +
+                Dots.Replace("{0}", "DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\"") + TorrentBadge + GloamBadge +
                 "<Grid><TextBlock Text=\"{Binding DisplayName}\" TextTrimming=\"CharacterEllipsis\" VerticalAlignment=\"Center\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></DockPanel>");
         }
         public static DataTemplate TextCell(string prop, bool muted, bool right)
@@ -72,6 +72,11 @@ namespace HallowFiles
         const string TorrentBadge = "<StackPanel Orientation=\"Horizontal\" DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\" Background=\"Transparent\" Visibility=\"{Binding TorrentVis}\" ToolTip=\"{Binding TorrentTip}\">" +
             "<Path Data=\"{Binding TorrentGeo}\" Fill=\"{Binding TorrentBrush}\" Stretch=\"Uniform\" Width=\"11\" Height=\"11\" VerticalAlignment=\"Center\"/>" +
             "<TextBlock Text=\"{Binding TorrentPct}\" Foreground=\"{DynamicResource Muted}\" FontSize=\"11\" Margin=\"4,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel>";
+        // 1.9: the "On Gloam" badge (the Gloam crescent: filled = on Gloam, amber + Gloam's resolution = lower quality, an outline = not yet);
+        // the automation name says which ("On Gloam" / "Not on Gloam yet" / "On Gloam in lower quality"), the tooltip what it matched
+        const string GloamBadge = "<Border Tag=\"gloam-badge\" DockPanel.Dock=\"Right\" VerticalAlignment=\"Center\" Margin=\"6,0,2,0\" Background=\"Transparent\" Visibility=\"{Binding GloamVis}\" ToolTip=\"{Binding GloamTip}\" AutomationProperties.Name=\"{Binding GloamText}\" AutomationProperties.HelpText=\"{Binding GloamTip}\">" +
+            "<StackPanel Orientation=\"Horizontal\"><Path Data=\"{Binding GloamGeo}\" Fill=\"{Binding GloamFill}\" Stroke=\"{Binding GloamStroke}\" StrokeThickness=\"1.2\" Stretch=\"Uniform\" Width=\"11\" Height=\"11\" VerticalAlignment=\"Center\"/>" +
+            "<TextBlock Text=\"{Binding GloamShort}\" Foreground=\"{Binding GloamTextBrush}\" FontSize=\"11\" Margin=\"{Binding GloamShortGap}\" VerticalAlignment=\"Center\"/></StackPanel></Border>";
         // 1.8: the Torrent column - the badge and "Downloading 45%" / "Paused" / "Completed" / "Seeding"
         public static DataTemplate TorrentCell()
         {
@@ -113,7 +118,11 @@ namespace HallowFiles
                 Dots.Replace("{0}", "HorizontalAlignment=\"Left\" VerticalAlignment=\"Bottom\" Margin=\"-2,0,0,-2\"") +
                 "<Border HorizontalAlignment=\"Right\" VerticalAlignment=\"Top\" Margin=\"0,-2,-8,0\" CornerRadius=\"8\" Background=\"{DynamicResource Panel}\" Padding=\"5,2,5,2\" Visibility=\"{Binding TorrentVis}\" ToolTip=\"{Binding TorrentTip}\">" +
                 "<StackPanel Orientation=\"Horizontal\"><Path Data=\"{Binding TorrentGeo}\" Fill=\"{Binding TorrentBrush}\" Stretch=\"Uniform\" Width=\"10\" Height=\"10\" VerticalAlignment=\"Center\"/>" +
-                "<TextBlock Text=\"{Binding TorrentPct}\" FontSize=\"10.5\" Margin=\"3,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel></Border></Grid>" +
+                "<TextBlock Text=\"{Binding TorrentPct}\" FontSize=\"10.5\" Margin=\"3,0,0,0\" VerticalAlignment=\"Center\"/></StackPanel></Border>" +
+                // 1.9: the Gloam badge, top left on the tile
+                "<Border Tag=\"gloam-badge\" HorizontalAlignment=\"Left\" VerticalAlignment=\"Top\" Margin=\"-8,-2,0,0\" CornerRadius=\"8\" Background=\"{DynamicResource Panel}\" Padding=\"5,2,5,2\" Visibility=\"{Binding GloamVis}\" ToolTip=\"{Binding GloamTip}\" AutomationProperties.Name=\"{Binding GloamText}\" AutomationProperties.HelpText=\"{Binding GloamTip}\">" +
+                "<StackPanel Orientation=\"Horizontal\"><Path Data=\"{Binding GloamGeo}\" Fill=\"{Binding GloamFill}\" Stroke=\"{Binding GloamStroke}\" StrokeThickness=\"1.2\" Stretch=\"Uniform\" Width=\"10\" Height=\"10\" VerticalAlignment=\"Center\"/>" +
+                "<TextBlock Text=\"{Binding GloamShort}\" Foreground=\"{Binding GloamTextBrush}\" FontSize=\"10.5\" Margin=\"{Binding GloamShortGap}\" VerticalAlignment=\"Center\"/></StackPanel></Border></Grid>" +
                 "<Grid Margin=\"4,6,4,0\"><TextBlock Text=\"{Binding DisplayName}\" TextWrapping=\"Wrap\" TextTrimming=\"CharacterEllipsis\" MaxHeight=\"34\" TextAlignment=\"Center\" FontSize=\"12\" Visibility=\"{Binding NotEditing, Converter={StaticResource Vis}}\"/>" + Edit + "</Grid></StackPanel>");
         }
     }
@@ -658,8 +667,8 @@ namespace HallowFiles
                 m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); if (m.Kind == "fs" && !m.Loading) RefreshTidyBar(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
                 bool askedTorrents = false;   // 1.8: Hallow Torrents is asked once the folder is listed (then every few seconds only if it has torrent items)
-                m.Changed += () => { if (!m.Loading && !askedTorrents && m.Kind == "fs") { askedTorrents = true; if (c.Torrents != null) c.Torrents.Kick(); } };
-                m.Added += () => { if (c.Torrents != null && !c.Torrents.Running) c.Torrents.Kick(); };
+                m.Changed += () => { if (!m.Loading && !askedTorrents && m.Kind == "fs") { askedTorrents = true; if (c.Torrents != null) c.Torrents.Kick(); if (c.Gloam != null) c.Gloam.Kick(); } };   // 1.9: Gloam too, once listed (never while listing)
+                m.Added += () => { if (c.Torrents != null && !c.Torrents.Running) c.Torrents.Kick(); if (c.Gloam != null) c.Gloam.KickSoon(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);
                 else { m.Load(); m.Changed += () => { if (!m.Loading && c.S.SizeColumn && tt.SizeJob == null && !m.IsSearch && !m.IsVirtual) StartSizes(tt); }; }
@@ -685,7 +694,7 @@ namespace HallowFiles
             ApplyView();
             List.ItemsSource = t.Model.View;
             ShowSearchColumns(t); UpdateGrouping();
-            if (c.Torrents != null && !t.Model.Loading) c.Torrents.Kick();
+            if (c.Torrents != null && !t.Model.Loading) c.Torrents.Kick(); if (c.Gloam != null && !t.Model.Loading) c.Gloam.Kick();
             ShowBanner(t);
         }
         void ShowSearchColumns(Tab t) { ApplyColumns(); }

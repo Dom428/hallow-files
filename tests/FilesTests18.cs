@@ -250,13 +250,14 @@ namespace HallowFiles.Tests
                 p.List.SelectAll(); DoEvents();
                 Ok(p.List.SelectedItems.Count == 7 && p.List.SelectedItems.Cast<object>().All(o => o is FileEntry), "Ctrl+A selects the 7 items, not the headers");
                 // fold "Last month": its rows go away, Down from Today jumps to A long time ago
-                var g2 = p.Active.Model.Groups.Key(DateGroups.LastMonth); g2.Expanded = false; DoEvents(); w.UpdateLayout(); DoEvents();
-                Ok(Rows18(p.List).Count(r => r.IsVisible) == 4, "folding Last month hides its 3 rows (" + Rows18(p.List).Count(r => r.IsVisible) + " visible)");
+                var olderRank = p.Active.Model.Find("older-1.txt").GroupRank;   // 1.9: "Last month" in late November, "Earlier this year" in December - whichever the 40-day-old files are in
+                var g2 = p.Active.Model.Groups.Key(olderRank); g2.Expanded = false; DoEvents(); w.UpdateLayout(); DoEvents();
+                Ok(Rows18(p.List).Count(r => r.IsVisible) == 4, "folding the 40-day-old group hides its 3 rows (" + Rows18(p.List).Count(r => r.IsVisible) + " visible)");
                 p.List.SelectedItems.Clear(); p.List.SelectedItem = lastToday; row = p.RowFor(lastToday); if (row != null) { row.Focus(); Keyboard.Focus(row); DoEvents(); Key18(row, Key.Down); }
                 sel = p.List.SelectedItem as FileEntry;
                 Ok(sel != null && sel.Name == "ancient.txt", "Down skips a folded group: " + (sel == null ? "nothing" : sel.Name));
                 p.Active.Model.Rebuild(); DoEvents();
-                Ok(!p.Active.Model.Groups.Key(DateGroups.LastMonth).Expanded, "a folded group stays folded when the list is rebuilt");
+                Ok(!p.Active.Model.Groups.Key(olderRank).Expanded, "a folded group stays folded when the list is rebuilt");
                 g2.Expanded = true;
                 // ascending, then by name (no groups, folders on top), then back
                 p.SetSort("date", false); DoEvents();

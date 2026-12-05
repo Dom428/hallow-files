@@ -17,6 +17,8 @@ namespace HallowFiles.Tests
 {
     public static partial class Run
     {
+        // 1.9: a file the copy engine may still be writing: its text once it can be read (null until then)
+        static string ReadDone17(string f) { try { return File.Exists(f) ? File.ReadAllText(f) : null; } catch (IOException) { return null; } }
         static void New17()
         {
             var keepNet = NetLocations.IsNetworkDrive;
@@ -57,10 +59,10 @@ namespace HallowFiles.Tests
             p.List.SelectedItems.Add(p.Active.Model.Find("b.txt"));
             var d1 = Sub("v17\\zip out1"); string asked = null; w.PickFolderHook = () => { asked = "yes"; return d1; };
             Ok(w.ExtractTo(p, null) == d1 && asked == "yes", "Extract to... asks for a folder (the picker)");
-            Ok(WaitFor(() => File.Exists(Path.Combine(d1, "b.txt")), 30000) && File.ReadAllText(Path.Combine(d1, "b.txt")) == "B" && Directory.GetFileSystemEntries(d1).Length == 1, "only the selection is extracted, straight into the chosen folder");
+            Ok(WaitFor(() => ReadDone17(Path.Combine(d1, "b.txt")) == "B", 30000) && Directory.GetFileSystemEntries(d1).Length == 1, "only the selection is extracted, straight into the chosen folder");
             p.List.SelectedItems.Clear();
             var d2 = Sub("v17\\zip out2"); w.PickFolderHook = () => d2; w.ExtractTo(p, null);
-            Ok(WaitFor(() => File.Exists(Path.Combine(d2, "sub", "deep", "d.txt")), 30000) && File.ReadAllText(Path.Combine(d2, "sub", "c.txt")) == "C", "nothing selected inside a subfolder: that folder, with everything in it");
+            Ok(WaitFor(() => File.Exists(Path.Combine(d2, "sub", "deep", "d.txt")) && ReadDone17(Path.Combine(d2, "sub", "c.txt")) == "C", 30000), "nothing selected inside a subfolder: that folder, with everything in it");
             p.Navigate(zip); WaitFor(() => !p.Active.Model.Loading && p.Active.Model.Find("a.txt") != null, 10000); DoEvents();
             p.List.SelectedItems.Clear();   // going up selects the folder we came from
             var d3 = Sub("v17\\zip out3"); w.PickFolderHook = () => d3; w.ExtractTo(p, null);

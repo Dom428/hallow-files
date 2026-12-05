@@ -952,6 +952,8 @@ namespace HallowFiles
             foreach (var sk in new[] { new[] { "date", "1", "newest deleted first" }, new[] { "size", "1", "biggest first" }, new[] { "folder", "0", "by original location" } }) { var s3 = sk; act("Recycle Bin: sort " + s3[2], null, "arrow-down-wide-short", null, () => { ShowBin(t => { }); ActivePane.SetSort(s3[0], s3[1] == "1"); }); }
             act("Settings", null, "gear", null, () => c.OpenSettings(this, null));
             act("Settings: Open folders with Hallow Files", null, "folder-open", null, () => c.OpenSettings(this, "default"));
+            act("Settings: Gloam", null, "film", "Emby server, API key, On Gloam badges", () => c.OpenSettings(this, "gloam"));   // 1.9
+            if (c.Gloam.Enabled) act("Check Gloam again", null, "arrows-rotate", "forget what Emby said and ask again", () => c.Gloam.Refresh());
             act("About Hallow Files / check for updates", null, "circle-info", null, () => c.OpenSettings(this, "about"));
             // settings that flip
             Action<string, bool, Action<bool>> set = (title, on, apply) => l.Add(new PaletteCommand { Title = title, Group = "Setting", Hint = on ? "on - choose to turn off" : "off - choose to turn on", Icon = "sliders", Run = () => { apply(!on); c.S.Save(); }, Order = l.Count });
@@ -967,6 +969,7 @@ namespace HallowFiles
             set("Recycle Bin auto-clean (items older than " + Fmt.Count(c.S.AutoCleanDays, "day") + ")", c.S.AutoClean, v => { c.S.AutoClean = v; c.AutoCleanSoon(); });
             set("Keep sorting new downloads (Tidy up)", c.S.TidyRule, v => c.SetTidyRule(v));
             set("Show Hallow Torrents status", c.S.ShowTorrents, v => c.SetShowTorrents(v));   // 1.8
+            if (c.Gloam.SetUp) set("Show On Gloam badges", c.S.GloamOn, v => c.SetGloamOn(v));   // 1.9 (only once Gloam is set up)
             l.Add(new PaletteCommand { Title = "Look: light", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Light; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: dark", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Dark; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });
             l.Add(new PaletteCommand { Title = "Look: follow Hallow", Group = "Setting", Icon = "circle-half-stroke", Run = () => { c.S.Look = Look.Follow; c.S.Save(); c.ApplyLook(true); }, Order = l.Count });

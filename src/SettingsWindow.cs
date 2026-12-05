@@ -12,7 +12,7 @@ using System.Windows.Media;
 
 namespace HallowFiles
 {
-    public class SettingsWindow : Window
+    public partial class SettingsWindow : Window
     {
         readonly Controller c; readonly ContentControl page = new ContentControl(); readonly StackPanel nav = new StackPanel();
         string current = "general";
@@ -41,7 +41,7 @@ namespace HallowFiles
             current = p ?? "general";
             nav.Children.Clear();
             var title = new TextBlock { Text = "Settings", FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 14) }; nav.Children.Add(title);
-            foreach (var kv in new[] { new[] { "general", "General", "gear" }, new[] { "default", "Open folders with Hallow Files", "folder-open" }, new[] { "about", "About", "circle-info" } })
+            foreach (var kv in new[] { new[] { "general", "General", "gear" }, new[] { "default", "Open folders with Hallow Files", "folder-open" }, new[] { "gloam", "Gloam", "film" }, new[] { "about", "About", "circle-info" } })
             {
                 var key = kv[0];
                 var b = new Border { Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(8), Cursor = System.Windows.Input.Cursors.Hand, Background = key == current ? Ui.Res("SelBg") : Brushes.Transparent };
@@ -54,7 +54,7 @@ namespace HallowFiles
                 b.MouseLeftButtonUp += (s, e) => Go(key);
                 nav.Children.Add(b);
             }
-            page.Content = current == "default" ? DefaultPage() : current == "about" ? AboutPage() : General();
+            page.Content = current == "default" ? DefaultPage() : current == "about" ? AboutPage() : current == "gloam" ? GloamPage() : General();   // 1.9: Gloam
         }
         static TextBlock H1(string s) { return new TextBlock { Text = s, FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) }; }
         static TextBlock P(string s) { return new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Res("Muted"), Margin = new Thickness(0, 2, 0, 8), FontSize = 12.5 }; }

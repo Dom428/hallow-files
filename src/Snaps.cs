@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 
 namespace HallowFiles
 {
-    public static class Snaps
+    public static partial class Snaps
     {
         static readonly DateTime T0 = new DateTime(2026, 11, 27, 14, 30, 0);
         public static void All(Application app, string dir)

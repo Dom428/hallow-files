@@ -19,7 +19,7 @@ using System.Windows.Threading;
 
 namespace HallowFiles
 {
-    public sealed class FileEntry : INotifyPropertyChanged
+    public sealed partial class FileEntry : INotifyPropertyChanged
     {
         public static bool ShowExtensions = true;
         public string Name, Folder;          // Folder = the folder it's in (shared string)

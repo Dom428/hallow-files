@@ -290,6 +290,25 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- 1.9: a masked field (the Gloam API key) - the same look as Field -->
+    <Style x:Key="SecretField" TargetType="PasswordBox">
+        <Setter Property="Foreground" Value="#ECE8F4"/>
+        <Setter Property="CaretBrush" Value="#F590B9"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="PasswordBox">
+                    <Border x:Name="b" Background="#1A1522" BorderBrush="#3A3248" BorderThickness="1" CornerRadius="8" Padding="10,0" Height="32">
+                        <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#F590B9"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- Right-click menus (dark, or light in light mode) -->
     <Style TargetType="ContextMenu">
         <Setter Property="Foreground" Value="#ECE8F4"/>
