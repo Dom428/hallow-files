@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.9.1";
+        public const string Version = "1.10";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -151,7 +151,7 @@ namespace HallowFiles
             Tags.Changed += paths => ui.BeginInvoke(new Action(() => TagsChanged(paths)));
             Ops.Finished += (kind, done) => { if (kind == OpKind.Move || kind == OpKind.Rename) Tags.Moved(done); };
             Torrents = new TorrentWatch(this, ui);   // 1.8: Hallow Torrents' badges (asks its pipe only while a folder with torrent items is shown)
-            Gloam = new GloamWatch(this, ui);         // 1.9: "On Gloam" badges (Jellyfin, off until set up; asked once a folder is listed)
+            Gloam = new GloamWatch(this, ui); Gloam.Arrived = t => Flash("circle-check", t, 5);   // 1.10: a file that just reached Gloam         // 1.9: "On Gloam" badges (Jellyfin, off until set up; asked once a folder is listed)
         }
         public TorrentWatch Torrents;
         public GloamWatch Gloam;

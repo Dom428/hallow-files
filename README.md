@@ -10,6 +10,18 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.10 - live On Gloam badges
+
+- **Live**: while a folder with Gloam badges is on screen, anything **Not on Gloam yet** (or on Gloam in lower quality) is asked
+  again about every 30 seconds - only that file's own lookups, everything already On Gloam stays on the 10-minute cache - so once
+  Jellyfin has scanned the upload the badge turns **On Gloam** by itself, with a short notice (*Tulsa King S04E10 is on Gloam
+  now*). Jellyfin only lists a file after its library scan, so the badge follows Jellyfin, not the copy.
+- **Fixed: no badges after a restart.** A restarted Files lists its tabs before the window is on screen; 1.9 asked Gloam once at
+  that moment, found no visible folder and never asked again. It now checks every few seconds for the first half minute, and again
+  whenever a folder is re-listed.
+- **A slow or sleeping server keeps your badges**: 1.9 cleared every badge for a minute when one answer timed out. Now the badges
+  stay, Settings says "trying again in a moment", and it asks again after 20 seconds. A refused API key still clears them.
+
 ## What's new in 1.9.1 - On Gloam uses Jellyfin
 
 - 1.9 was written while Gloam's library was on Emby; Gloam moved to **Jellyfin** in November 2026, so Settings > Gloam now asks

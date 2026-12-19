@@ -668,6 +668,7 @@ namespace HallowFiles
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
                 bool askedTorrents = false;   // 1.8: Hallow Torrents is asked once the folder is listed (then every few seconds only if it has torrent items)
                 m.Changed += () => { if (!m.Loading && !askedTorrents && m.Kind == "fs") { askedTorrents = true; if (c.Torrents != null) c.Torrents.Kick(); if (c.Gloam != null) c.Gloam.Kick(); } };   // 1.9: Gloam too, once listed (never while listing)
+                m.ViewReset += () => { if (!m.Loading && m.Kind == "fs" && c.Gloam != null) c.Gloam.KickSoon(); };   // 1.10: a re-listed folder (refresh, Files restarting a tab) is badged again
                 m.Added += () => { if (c.Torrents != null && !c.Torrents.Running) c.Torrents.Kick(); if (c.Gloam != null) c.Gloam.KickSoon(); };
                 if (show) ShowModel(t);
                 if (Snap.On) { } else if (t.Loc.Query != null) Searcher.Start(m, t.Loc.Path, t.Loc.Query, Dispatcher, true);

@@ -24,6 +24,7 @@ namespace HallowFiles.Tests
         const string Key19 = "made-up-test-key-0123456789abcdef";
         static void New19()
         {
+            GloamWatch.StartSeconds = 3600; GloamWatch.LiveSeconds = 3600;   // 1.10: the live re-checks stay out of the 1.9 tests (Live110 turns them on)
             Parser19();
             Names19();
             Secret19();
@@ -33,6 +34,7 @@ namespace HallowFiles.Tests
                 Lookup19(emby);
                 Window19(emby);
                 Settings19(emby);
+                Live110(emby);   // tests\FilesTests110.cs
             }
             Unreachable19();
         }
@@ -207,6 +209,7 @@ namespace HallowFiles.Tests
                 catch { }
             }
             sealed class It { public string Id, Name, Type, Series; public bool AdminOnly; public int Year, S = -1, E = -1, EEnd = -1, W, H; }
+            public static volatile bool E9Arrived;   // 1.10
             static readonly List<It> Lib = MakeLib();
             static List<It> MakeLib()
             {
@@ -227,6 +230,7 @@ namespace HallowFiles.Tests
                     new It { Id = "s6", Name = "The Office (US)", Type = "Series", Year = 2005 },
                     new It { Id = "s7", Name = "Friends", Type = "Series", Year = 1994 } };
                 for (int i = 1; i <= 8; i++) l.Add(new It { Id = "s1e" + i, Name = "Episode " + i, Type = "Episode", Series = "s1", S = 4, E = i, W = i == 7 ? 1280 : 1920, H = i == 7 ? 720 : 1080 });
+                l.Add(new It { Id = "s1e9", Name = "Episode 9", Type = "Episode", Series = "s1", S = 4, E = 9, W = 1920, H = 1080 });   // 1.10: hidden until E9Arrived
                 for (int i = 1; i <= 3; i++) l.Add(new It { Id = "s1x" + i, Name = "Episode " + i, Type = "Episode", Series = "s1", S = 3, E = i, W = 1920, H = 1080 });
                 for (int i = 1; i <= 6; i++) l.Add(new It { Id = "s2e" + i, Name = "Episode " + i, Type = "Episode", Series = "s2", S = 1, E = i, W = 1280, H = 720 });
                 for (int i = 1; i <= 5; i++) l.Add(new It { Id = "s3e" + i, Name = "Episode " + i, Type = "Episode", Series = "s3", S = 1, E = i, W = 1920, H = 1080 });
@@ -253,7 +257,7 @@ namespace HallowFiles.Tests
                 if (path.StartsWith("/emby/", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }   // Jellyfin has no /emby paths
                 if (path.Equals("/System/Info", StringComparison.OrdinalIgnoreCase)) return "{\"ServerName\":\"Fake Gloam\",\"Version\":\"10.11.0\",\"Id\":\"made-up\"}";
                 if (!path.Equals("/Items", StringComparison.OrdinalIgnoreCase)) { code = 404; return "not found"; }
-                IEnumerable<It> r = Lib;
+                IEnumerable<It> r = Lib.Where(i => i.Id != "s1e9" || E9Arrived);   // 1.10: S04E09 "arrives" on Gloam mid-test
                 var user = Arg(q, "UserId"); if (user != "u-admin") r = r.Where(i => !i.AdminOnly);
                 var types = Arg(q, "IncludeItemTypes"); if (types != null) r = r.Where(i => types.Split(',').Contains(i.Type));
                 var parent = Arg(q, "ParentId"); if (parent != null) r = r.Where(i => i.Series == parent);

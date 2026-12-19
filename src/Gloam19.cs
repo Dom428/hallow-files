@@ -341,6 +341,7 @@ namespace HallowFiles
     public sealed class GloamMatch
     {
         public GloamState State; public string Label; public int GloamRes, FileRes, Episodes;
+        public List<string> Asked;   // 1.10: the cached answers this badge came from (asked again while it is not On)
         public string Text { get { return State == GloamState.On ? "On Gloam" : State == GloamState.Lower ? "On Gloam in lower quality" : "Not on Gloam yet"; } }
         // "Tulsa King S04E08 - on Gloam (1080p)"
         public string Tip
@@ -385,8 +386,11 @@ namespace HallowFiles
         readonly Dictionary<string, KeyValuePair<DateTime, List<LibraryItem>>> cache = new Dictionary<string, KeyValuePair<DateTime, List<LibraryItem>>>();
         public int Requests;   // tests: how many times Jellyfin was asked
         public void Forget() { lock (cache) cache.Clear(); }
+        public void Forget(IEnumerable<string> keys) { if (keys == null) return; lock (cache) foreach (var k in keys) cache.Remove(k); }   // 1.10
+        [ThreadStatic] static List<string> touched;
         List<LibraryItem> Cached(string k, Func<List<LibraryItem>> ask)
         {
+            if (touched != null && !touched.Contains(k)) touched.Add(k);
             lock (cache) { KeyValuePair<DateTime, List<LibraryItem>> v; if (cache.TryGetValue(k, out v) && v.Key > Now()) return v.Value; }
             Interlocked.Increment(ref Requests);
             var got = ask();
@@ -428,6 +432,12 @@ namespace HallowFiles
         }
         // one release -> its badge (throws GloamUnreachable when Jellyfin can't be asked)
         public GloamMatch Match(JellyfinClient cl, ReleaseInfo r)
+        {
+            var keep = touched; touched = new List<string>();
+            try { var g = MatchCore(cl, r); if (g != null) g.Asked = touched; return g; }
+            finally { touched = keep; }
+        }
+        GloamMatch MatchCore(JellyfinClient cl, ReleaseInfo r)
         {
             switch (r.Kind)
             {
@@ -483,7 +493,13 @@ namespace HallowFiles
         int busy; bool again; public int Passes;   // tests
         public string Status { get; private set; }
         public event Action StatusChanged;
-        DateTime failedUntil = DateTime.MinValue; public static int RetrySeconds = 60;
+        DateTime failedUntil = DateTime.MinValue; public static int RetrySeconds = 20;   // 1.10: was 60
+        // 1.10: live - while a folder with badges is on screen, anything not On Gloam yet is asked again every LiveSeconds (a fresh
+        // upload shows up within about half a minute), and the first seconds after start are checked often (the window can still be
+        // opening when the folder finishes listing, which used to leave a restarted Files with no badges at all)
+        public static int LiveSeconds = 30, StartSeconds = 3, StartTicks = 8;
+        readonly DispatcherTimer live; int ticks; public int LivePasses;   // tests
+        public Action<string> Arrived;   // 1.10: "Tulsa King S04E10 is on Gloam now" (the controller flashes it)
         readonly Dictionary<FolderModel, List<FileEntry>> badged = new Dictionary<FolderModel, List<FileEntry>>();
         readonly DispatcherTimer soon;
         public static int MaxPerFolder = 4000;   // a huge folder: the first this many video files / folders get badges
@@ -492,6 +508,9 @@ namespace HallowFiles
             this.c = c; this.ui = ui;
             soon = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(1.5) };
             soon.Tick += (s, e) => { soon.Stop(); Kick(); };
+            live = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromSeconds(StartSeconds) };
+            live.Tick += (s, e) => { if (++ticks == StartTicks) live.Interval = TimeSpan.FromSeconds(LiveSeconds); Live(); };
+            if (!Snap.On) live.Start();
         }
         public bool SetUp { get { return JellyfinClient.NormalizeServer(c.S.GloamServer) != null && !string.IsNullOrEmpty(c.S.GloamKey); } }
         public bool Enabled { get { return c.S.GloamOn && SetUp; } }
@@ -507,6 +526,14 @@ namespace HallowFiles
         public void KickSoon() { if (!Enabled) return; soon.Stop(); soon.Start(); }
         // Settings > Check again now: forget the answers and ask again
         public void Refresh() { Lookup.Forget(); failedUntil = DateTime.MinValue; Kick(); }
+        // 1.10: one live pass - forget the answers behind every badge that is not On Gloam (so those are asked again), then badge as usual
+        public void Live()
+        {
+            if (!Enabled || Busy) return;
+            LivePasses++;
+            foreach (var l in badged.Values) foreach (var e in l) if (e.Gloam != null && e.Gloam.State != GloamState.On) Lookup.Forget(e.Gloam.Asked);
+            Kick();
+        }
         public void Kick()
         {
             if (!Enabled) { Clear(); if (!c.S.GloamOn) Say(null); return; }
@@ -537,7 +564,7 @@ namespace HallowFiles
                         var r = parsed[i]; if (r == null) continue;
                         var k = r.Kind + "|" + r.Key + "|" + r.Year + "|" + r.Season + "|" + r.Episode + "|" + r.Resolution;
                         GloamMatch g; if (!done.TryGetValue(k, out g)) { g = Lookup.Match(cl, r); done[k] = g; }
-                        if (g != null) res[i] = new GloamMatch { State = g.State, Label = r.Label, GloamRes = g.GloamRes, FileRes = r.Resolution, Episodes = g.Episodes };
+                        if (g != null) res[i] = new GloamMatch { State = g.State, Label = r.Label, GloamRes = g.GloamRes, FileRes = r.Resolution, Episodes = g.Episodes, Asked = g.Asked };
                     }
                 }
                 catch (GloamUnreachable e) { fail = e.Message; refused = e.KeyRefused; }
@@ -547,16 +574,19 @@ namespace HallowFiles
                     Interlocked.Exchange(ref busy, 0);
                     if (fail != null)
                     {
-                        Clear(); failedUntil = DateTime.UtcNow.AddSeconds(RetrySeconds);
-                        Say((refused ? "Jellyfin didn't accept the API key" : "Can't reach the Jellyfin server (" + fail + ")") + " - no badges for now. Last tried " + DateTime.Now.ToString("t", CultureInfo.CurrentCulture) + ".");
+                        if (refused) Clear();   // 1.10: a slow or sleeping server keeps the badges you had (asked again shortly); a refused key clears them
+                        failedUntil = DateTime.UtcNow.AddSeconds(RetrySeconds);
+                        Say((refused ? "Jellyfin didn't accept the API key" : "Can't reach the Jellyfin server (" + fail + ")") + " - " + (refused ? "no badges for now" : "trying again in a moment") + ". Last tried " + DateTime.Now.ToString("t", CultureInfo.CurrentCulture) + ".");
                     }
                     else if (Enabled)
                     {
                         Say("Connected - badges are on. Last checked " + DateTime.Now.ToString("t", CultureInfo.CurrentCulture) + ".");
-                        var now = new Dictionary<FolderModel, List<FileEntry>>();
+                        var now = new Dictionary<FolderModel, List<FileEntry>>(); var arrived = new List<string>();
                         for (int i = 0; i < work.Count; i++)
                         {
-                            var m = work[i].Key; var e = work[i].Value; e.SetGloam(res[i]);
+                            var m = work[i].Key; var e = work[i].Value;
+                            if (e.Gloam != null && e.Gloam.State == GloamState.NotYet && res[i] != null && res[i].State != GloamState.NotYet) arrived.Add(res[i].Label);
+                            e.SetGloam(res[i]);
                             if (res[i] != null) { List<FileEntry> l; if (!now.TryGetValue(m, out l)) now[m] = l = new List<FileEntry>(); l.Add(e); }
                         }
                         foreach (var m in work.Select(kv => kv.Key).Distinct())
@@ -564,6 +594,8 @@ namespace HallowFiles
                             List<FileEntry> before; if (badged.TryGetValue(m, out before)) { List<FileEntry> l; var keep = new HashSet<FileEntry>(now.TryGetValue(m, out l) ? l : new List<FileEntry>()); foreach (var e in before) if (!keep.Contains(e)) e.SetGloam(null); }
                             List<FileEntry> nl; if (now.TryGetValue(m, out nl)) badged[m] = nl; else badged.Remove(m);
                         }
+                        arrived = arrived.Distinct().ToList();
+                        if (arrived.Count > 0 && Arrived != null) Arrived(arrived.Count == 1 ? arrived[0] + " is on Gloam now" : arrived.Count + " of your files are on Gloam now");
                     }
                     if (again) { again = false; Kick(); }
                 };
@@ -577,7 +609,7 @@ namespace HallowFiles
             foreach (var kv in badged) foreach (var e in kv.Value) e.SetGloam(null);
             badged.Clear();
         }
-        public void Stop() { soon.Stop(); }
+        public void Stop() { soon.Stop(); live.Stop(); }
         // Settings > Test connection (off the UI thread; the answer goes in the quiet status line)
         public void Test(string server, string key, Action<bool, string> done)
         {

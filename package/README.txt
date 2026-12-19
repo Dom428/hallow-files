@@ -1,9 +1,16 @@
-HALLOW FILES 1.9.1 - a faster file manager for Windows 11
+HALLOW FILES 1.10 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.10 - LIVE ON GLOAM BADGES
+- A file that is "Not on Gloam yet" is checked again about every 30 seconds while its folder is on screen, so once
+  Jellyfin has it the badge turns On Gloam by itself, with a short "Tulsa King S04E10 is on Gloam now" notice.
+- Fixed: after restarting Hallow Files the badges sometimes never appeared. They now come within a few seconds.
+- If the Jellyfin server is slow or asleep, the badges you already had stay, and it asks again after 20 seconds
+  (it used to clear them all for a minute).
 
 NEW IN 1.9.1
 - On Gloam talks to Gloam's Jellyfin server (1.9 was still set up for Emby, which Gloam no longer uses). In Settings > Gloam
