@@ -185,6 +185,7 @@ namespace HallowFiles
         public string Label;          // "Undo rename of 12 items"
         public OpRequest Reverse;     // run through the same engine
         public List<OpRequest> ReverseSteps;   // multi-step (two-phase renames)
+        public Action<Action<OpResult>> Run;   // 1.11: an undo that isn't one engine request (a changed zip: the old one back from the Recycle Bin)
     }
 
     // runs operations one by one on STA threads, keeps them for the progress panel, builds undo steps
@@ -302,6 +303,7 @@ namespace HallowFiles
         {
             if (Undo.Count == 0) return false;
             var u = Undo.Pop();
+            if (u.Run != null) { u.Run(done); return true; }
             Start(u.ReverseSteps ?? new List<OpRequest> { u.Reverse }, done);
             return true;
         }

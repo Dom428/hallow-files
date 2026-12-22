@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.10.0.0")]
-[assembly: AssemblyFileVersion("1.10.0.0")]
+[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyFileVersion("1.11.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.10";
+        public const string Version = "1.11";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -62,6 +62,8 @@ namespace HallowFiles
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v181") { Snaps.V181(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v19": just the 1.9 views (On Gloam badges from a made-up Jellyfin library, Settings > Gloam)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v19") { Snaps.V19(sa, args[si + 1]); return 0; }
+                // "--snap <folder> --only v111": just the 1.11 views (the compact right-click menu, a zip you can change, search inside files)
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v111") { Snaps.V111(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
             }
             var folder = args.FirstOrDefault(a => !a.StartsWith("--"));
@@ -117,7 +119,7 @@ namespace HallowFiles
         public static string ExePath { get { return Snap.On ? @"C:\Users\you\AppData\Local\Programs\Hallow Files\HallowFiles.exe" : Assembly.GetExecutingAssembly().Location; } }
     }
 
-    public class Controller
+    public partial class Controller
     {
         public static Controller Current;
         public readonly FilesSettings S;
@@ -138,6 +140,7 @@ namespace HallowFiles
             Current = this; SnapMode = snap;
             S = snap ? new FilesSettings() : FilesSettings.Load(); S.Fix();
             FileEntry.ShowExtensions = S.ShowExtensions;
+            ContentSearch.UseIndex = S.ContentIndex;   // 1.11
             Ops = new Operations(engine ?? (snap ? (IFileOpEngine)new FakeFileOps() : new ShellFileOps()), ui);
             Ops.Changed += () => WriteStatus(false);
             IconCache.Init(ui); PropCache.Init(ui);

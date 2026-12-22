@@ -10,6 +10,29 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.11 - search inside files, zips you can change, a short right-click menu
+
+- **Search inside files**: type `content:invoice 2026` in the filter box and press Enter (or type the words and press
+  **Shift+Enter**, or right-click the folder > *Search inside files...*, or Ctrl+K) - the files under the folder you're in whose
+  text has every word, any case; `"a phrase"` in quotes stays whole, and a name filter can go first: `*.cs content:TODO`. Each
+  result's tooltip shows the line the words were found on. When **Windows Search** has indexed the folder, its index answers
+  (one read-only query through its own OLE DB provider - Hallow never changes the index or its settings); otherwise Hallow reads
+  the files itself in the background, at low priority, stopping as soon as you leave the search, and skips binaries, files over
+  50 MB and online-only OneDrive files (reading one would download it). The status line says which it was: *looked inside 1,204
+  files (skipped 37 binary, 2 over 50 MB, 5 online-only)*. Settings can turn the index off (Windows Search only knows the text of
+  file types it has a filter for, and matches whole words).
+- **Zips you can change**: inside a `.zip`, **paste** or **drop** files and folders to add them, **F2** renames, **Delete** removes
+  (it asks first), **Ctrl+Shift+N** makes a folder, and the bar has **Add files...**. The zip is never changed in place: Hallow
+  writes a new zip in its staging folder, opens it again to check every entry, moves it next to the old one, sends the **old zip to
+  the Recycle Bin** and gives the new one its name - all through Windows' own copy engine. **Ctrl+Z** puts the old zip back (while
+  the zip is still the one Hallow wrote). If anything fails - a file in use, a full disk, a zip the Recycle Bin won't take - the zip
+  stays exactly as it was. A name that's already there asks *Replace?* first. 7z / rar / tar stay read only, and so does a zip
+  opened from inside another archive (that's a temporary copy).
+- **A short right-click menu, like Windows 11's**: Cut, Copy, Rename and Delete as icons on top, then Open, Open with..., Compress /
+  Extract, the colour tags as a row of dots, Copy as path, Open in Terminal, Properties - and **Show more options** (Shift+F10) for
+  Windows' full menu with every shell extension and Hallow's own items, opened where the short one was. Shift+right-click goes
+  straight to the full menu. Settings > *Short right-click menu first* turns it off.
+
 ## What's new in 1.10 - live On Gloam badges
 
 - **Live**: while a folder with Gloam badges is on screen, anything **Not on Gloam yet** (or on Gloam in lower quality) is asked
@@ -410,6 +433,8 @@ How:
   locked or written - for instant results, and results that are no longer on disk are dropped (the index is saved every few
   minutes, so it can be a little behind). Otherwise the tree is walked at background priority (junctions never followed),
   results streaming in. Up to 20,000 results, with a Folder column. Esc / Back returns to the folder.
+- **Search inside files (1.11)**: `content:words` (or Shift+Enter) - files whose text has every word, from Windows Search's index
+  when it covers the folder, else read by Hallow in the background (binaries, files over 50 MB and online-only files skipped).
 
 ### Sidebar and Home
 - **Home**: pinned folders (default: Desktop, Downloads, Documents, Pictures; "Pin to Home" on any folder), recent folders
@@ -435,6 +460,8 @@ How:
   selected); several selected = bulk rename.
 
 ### Right-click: the real shell menu
+- **1.11**: Hallow's own short menu comes first (icon row Cut / Copy / Rename / Delete, the everyday entries, tags as dots);
+  **Show more options** / Shift+F10 / Shift+right-click open the full menu described here.
 - Items: the folder's `IShellFolder.GetUIObjectOf(IID_IContextMenu)`; background: `CreateViewObject` - so **Open with, Send
   to, 7-Zip, Git, antivirus scans, "Give access to", New >** and every other shell extension are there. Owner-drawn
   submenus get `WM_INITMENUPOPUP` / `WM_DRAWITEM` / `WM_MEASUREITEM` / `WM_MENUCHAR` via `IContextMenu2` / `IContextMenu3`.
@@ -557,10 +584,13 @@ tests this is only ever exercised against a fake registry.
   for `.git`.
 - **Workspaces (1.3)** keep folders, view and sort per tab - not searches, scroll position or selection; a workspace replaces the
   window's tabs (it doesn't open a new window).
-- **Zips are read only**: no adding, renaming or deleting inside a zip (extract, change, compress again). Encrypted zips and
+- **Changing a zip (1.11) rewrites the whole zip** (every entry is unpacked and packed again into a new zip), so a big zip takes a
+  while and needs room for a second copy in `%TEMP%`; only `.zip` files can be changed, the old zip has to be able to go to the
+  Recycle Bin (not on network shares or drives without one), an encrypted entry stops the change, and a zip's comments aren't
+  kept. 7z / rar / tar / gz stay read only. Encrypted zips and
   zips Windows' `System.IO.Compression` can't read show an error; a file opened from a zip is a temp copy (saving it doesn't
   change the zip). Search (Enter in the filter box) doesn't look inside zips; the filter does. Drag-and-drop out of a zip hands
-  over temp copies (files up to 256 MB); nothing can be dropped into a zip.
+  over temp copies (files up to 256 MB); files dropped into a zip (1.11) are copies - the originals stay.
 - **Cloud status is from attributes only**: no sync progress, errors or "syncing" state (those live in the provider's own shell
   overlay, which Hallow Files doesn't load), and the "available on this device" check is shown only in OneDrive folders (from
   the `OneDrive*` environment variables) - other providers' folders show online-only / pinned states but no plain check. No
@@ -583,8 +613,13 @@ tests this is only ever exercised against a fake registry.
   the usual preview rules (text: the first 256 KB, quick look 512 KB).
 - **Dimensions / Duration** come from Windows' property handlers: types Windows has no handler for stay blank, and sorting by them
   only orders rows whose values have been read (rows that have been on screen).
-- **No Windows 11 compact context menu** - that menu isn't public API; Hallow Files shows the full menu ("Show more options").
-  Modern packaged-app menu entries that only exist in the compact menu (some Store apps' `IExplorerCommand` items) may be missing.
+- **The short menu (1.11) is Hallow's own**, not Windows 11's (that menu isn't public API): other apps' entries (7-Zip, Git, the
+  OneDrive "Always keep on this device" / "Free up space" entries ...) are under Show more options. Modern packaged-app entries that
+  only exist in Windows' own compact menu (some Store apps' `IExplorerCommand` items) may be missing from both.
+- **Search inside files (1.11)**: Windows Search's index only has the text of file types it has a filter for (code files without
+  one aren't found through it - turn the index off in Settings to read the files instead) and matches whole words; Hallow's own
+  reading finds any substring but skips binaries, files over 50 MB and online-only files, and doesn't look inside zips, PDFs or
+  Office documents (they're compressed).
 - **Columns**: Name, Tags (1.7), Status, Date modified, Date created, Type, Size, Dimensions, Duration (plus Folder in search results) - not
   Explorer's full property list, and no grouping. View memory is per folder path (a renamed or moved folder starts fresh).
 - **Drops of virtual files** (Outlook attachments, items dragged out of a zip in Explorer, phone photos) aren't accepted - only
@@ -629,6 +664,9 @@ tests this is only ever exercised against a fake registry.
 - **Network locations** (1.7): `settings.json` (`NetPlaces`) keeps each one's path and name - never a user name or password;
   passwords are Windows' own business (its prompt, its Credential Manager). `status.json` and the pipe never name a location.
 - **Mirror** (1.7) writes what it copied and recycled (paths) to `tidy-history.json` (last 20), on this PC only, for Undo.
+- **Search inside files** (1.11) asks Windows Search (on this PC) one read-only question, or reads the files itself; nothing is
+  saved and no word you search for is written anywhere. **Changing a zip** (1.11) builds the new zip in `%TEMP%\HallowFiles\stage`
+  (removed straight after) and keeps the old one in the Recycle Bin; the Undo record lives in memory only.
 
 - Nothing leaves this PC. `status.json` and the pipe carry **counts only** (windows, tabs, dual-pane windows, operations
   running / done, undo steps, whether Hallow Find's index exists, whether it opens folders) - never a file name, folder or
@@ -650,7 +688,7 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 591 checks (1.7: `tests\FilesTests17.cs` - Extract to... from a zip made in the
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 970 checks (1.11: `tests\FilesTests111.cs` - content queries, encodings and skips, the grep on a made-up tree and stopping it, a fake Windows Search index plus one harmless read-only question to the real one, zip rewrites, swaps with the old zip going to a fake Recycle Bin and every failure path leaving the zip unchanged, Undo, the window's Delete / rename / New folder / add / drops, the compact menu's items and drawing. 1.7: `tests\FilesTests17.cs` - Extract to... from a zip made in the
   test folder (the selection, a whole subfolder, everything, a selected zip; a cancelled picker, a folder inside a zip and a missing
   folder refused; the zip byte-for-byte unchanged); tag names (both names work in `tag:`, tags.json untouched, clashes refused, saved),
   the Tags column, sorting and filtering by tag, the sidebar and palette; the compare filters; Mirror both ways on made-up folders -
@@ -701,6 +739,9 @@ tests this is only ever exercised against a fake registry.
   (`tidy\`, or `--only tidy`); 1.7 adds `v17\` (or `--only v17`): the Tags column with your own tag names and a tag filter, the
   sidebar's NETWORK with +, a zip's Extract to..., the compare filters, the mirror summary and result with Undo, and Add a network
   location (also refusing SFTP) - dark / light, normal / narrow.
+- `HallowFiles.exe --snap <folder> --only v111` (1.11): the short right-click menu over the window (a file, the background, an entry
+  of a zip), a zip you can change with its bar, search-inside-files results and a hit's tooltip, and Settings > General - dark /
+  light, normal / narrow (640 px). `tests\FilesTests.exe --only v111` runs just the 1.11 tests (`tests\FilesTests111.cs`).
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws

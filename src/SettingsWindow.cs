@@ -82,9 +82,12 @@ namespace HallowFiles
             view.Children.Add(Ui.Switch("Reopen my tabs when Hallow Files starts", c.S.RestoreSession, v => { c.S.RestoreSession = v; c.S.Save(); }));
             view.Children.Add(Ui.Switch("Ask before F5 / F6 copy or move to the other pane", c.S.ConfirmDualCopy, v => { c.S.ConfirmDualCopy = v; c.S.Save(); }));
             view.Children.Add(Ui.Switch("Remember each folder's view, sort and columns", c.S.RememberFolderViews, v => { c.S.RememberFolderViews = v; if (!v) c.S.FolderViews.Clear(); c.S.Save(); }));
-            view.Children.Add(Ui.Switch("Open .zip files as read-only folders (off: with whatever Windows opens zips with)", c.S.OpenZipsInside, v => { c.S.OpenZipsInside = v; c.S.Save(); }));
+            view.Children.Add(Ui.Switch("Open .zip files as folders (off: with whatever Windows opens zips with)", c.S.OpenZipsInside, v => { c.S.OpenZipsInside = v; c.S.Save(); }));
             view.Children.Add(Ui.Switch("Show Hallow Torrents status", c.S.ShowTorrents, v => c.SetShowTorrents(v)));   // 1.8
             view.Children.Add(Ui.Small("A badge and the Torrent column on files Hallow Torrents is downloading or seeding. Asked over its local pipe, only while such a folder is open."));
+            view.Children.Add(Ui.Switch("Short right-click menu first (\"Show more options\" or Shift+right-click for Windows' full menu)", c.S.CompactMenu, v => { c.S.CompactMenu = v; c.S.Save(); }));   // 1.11
+            view.Children.Add(Ui.Switch("Searches inside files use Windows Search's index when it covers the folder (off: always read the files)", c.S.ContentIndex, v => { c.S.ContentIndex = v; ContentSearch.UseIndex = v; c.S.Save(); }));   // 1.11
+            view.Children.Add(Ui.Small("Windows Search only knows the text of file types it has a filter for, and matches whole words; reading the files finds any text (binaries, files over 50 MB and online-only cloud files are skipped)."));
             sp.Children.Add(Ui.Card(view));
             var prev = new StackPanel();
             prev.Children.Add(Ui.Label("PREVIEW PANE"));

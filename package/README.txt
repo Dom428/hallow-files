@@ -1,9 +1,21 @@
-HALLOW FILES 1.10 - a faster file manager for Windows 11
+HALLOW FILES 1.11 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.11 - SEARCH INSIDE FILES, ZIPS YOU CAN CHANGE, A SHORT RIGHT-CLICK MENU
+- Search inside files: type content:invoice 2026 in the filter box and press Enter (or type the words and press
+  Shift+Enter). Finds the files under the folder you're in that contain every word; hover a result to see the line.
+  Uses Windows Search's index when it covers the folder, otherwise reads the files in the background (skipping
+  binaries, files over 50 MB and online-only OneDrive files). Leaving the search stops it.
+- Zips you can change: inside a .zip, paste or drop files to add them, F2 renames, Delete removes, Ctrl+Shift+N makes
+  a folder. Hallow writes a new zip, checks it, and the old zip goes to the Recycle Bin - Ctrl+Z puts it back. If
+  anything fails the zip stays exactly as it was. 7z / rar stay read only.
+- A short right-click menu like Windows 11's: Cut, Copy, Rename, Delete on top, the everyday entries, tags as dots, and
+  "Show more options" (Shift+F10) for Windows' full menu. Shift+right-click opens the full menu straight away;
+  Settings > "Short right-click menu first" turns it off.
 
 NEW IN 1.10 - LIVE ON GLOAM BADGES
 - A file that is "Not on Gloam yet" is checked again about every 30 seconds while its folder is on screen, so once

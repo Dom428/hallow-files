@@ -181,12 +181,12 @@ namespace HallowFiles
             var navBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 6, 0) };
             foreach (var b in new[] { back, fwd, up, refresh }) navBtns.Children.Add(b);
             nav.Children.Add(navBtns);
-            FilterBox = new TextBox { Style = Ui.St("Search"), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Typing filters this folder. Enter searches everything under it (Hallow Find's index when it has one). Esc clears." };
+            FilterBox = new TextBox { Style = Ui.St("Search"), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Typing filters this folder. Enter searches everything under it (Hallow Find's index when it has one). Shift+Enter (or content:words) searches inside the files. Esc clears." };
             var filterWrap = new Grid(); filterWrap.Children.Add(FilterBox);
             var mag = Icons.Make("magnifying-glass", 13, Ui.Res("Muted")); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; filterWrap.Children.Add(mag);
             var hint = new TextBlock { Text = "Filter / search", Foreground = Ui.Res("Muted"), Margin = new Thickness(36, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
             filterWrap.Children.Add(hint);
-            FilterBox.TextChanged += (s, e) => { hint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Active != null && Active.Model != null && Active.Loc.Query == null) Active.Model.Filter = FilterBox.Text; if (binBar != null) binBar.Sync(); };
+            FilterBox.TextChanged += (s, e) => { hint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Active != null && Active.Model != null && Active.Loc.Query == null) Active.Model.Filter = ContentQuery.Is(FilterBox.Text) ? "" : FilterBox.Text; if (binBar != null) binBar.Sync(); };
             FilterBox.PreviewKeyDown += FilterKey;
             Grid.SetColumn(filterWrap, 2); nav.Children.Add(filterWrap);
             Address = new AddressBar(this);
@@ -743,13 +743,15 @@ namespace HallowFiles
             banner.Background = Ui.Res("Panel"); banner.Padding = new Thickness(12, 6, 12, 6);
             var d = new DockPanel();
             var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
-            Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Ui.Res("Ghosted")) }; b.Click += (s, e) => a(); return b; };
+            Func<string, string, string, Action, Button> btn = (icon, text, tip, a) => { var b = new Button { Style = Ui.St("Flat"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = tip, Content = Icons.WithText(icon, text, 12, Ui.Res("Ghosted")), Tag = new[] { icon, text } }; System.Windows.Automation.AutomationProperties.SetName(b, text); b.Click += (s, e) => a(); return b; };
             string msg; string icn;
             if (kind == "zip")
             {
                 string arc, inner; ZipPath.Split(t.Loc.Path, out arc, out inner);
                 var ext = arc == null ? ".zip" : System.IO.Path.GetExtension(arc).ToLowerInvariant();
-                icn = "file-zipper"; msg = ext == ".zip" ? "Inside a zip - read only. Open, preview or copy files out; changes need extracting first." : "Inside a " + ext.TrimStart('.') + " archive - read only. Open, preview or copy files out.";
+                icn = "file-zipper"; bool own = ext == ".zip" && w.ZipWritable(arc) == null;
+                msg = ext == ".zip" ? (own ? "Inside a zip - paste, drop, rename or delete here (the old zip goes to the Recycle Bin; Ctrl+Z undoes)." : "Inside a zip - read only here (" + w.ZipWritable(arc) + "). Open, preview or copy files out.") : "Inside a " + ext.TrimStart('.') + " archive - read only. Open, preview or copy files out.";
+                if (own) btns.Children.Add(btn("file-circle-plus", "Add files...", "Pick files to put into this folder of the zip", () => w.AddToZipPick(this)));   // 1.11
                 btns.Children.Add(btn("folder-open", "Extract to...", "Unpack the selection (or everything) into a folder you choose", () => w.ExtractTo(this, null)));   // 1.7
                 btns.Children.Add(btn("box-open", "Extract all", "Unpack everything into a new folder next to the archive", () => w.ExtractAll(this, false)));
             }
@@ -767,7 +769,14 @@ namespace HallowFiles
             }
             d.Children.Add(btns);
             var ic = Icons.Make(icn, 13, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 10, 0); ic.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
-            d.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Res("Muted"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            d.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Res("Muted"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = msg });
+            // 1.11: a narrow pane shows the bar's buttons as icons (their names stay in the tooltips), so the message keeps some room
+            bool iconsOnly = false;
+            d.SizeChanged += (s, e) =>
+            {
+                bool want = e.NewSize.Width < 640; if (want == iconsOnly) return; iconsOnly = want;
+                foreach (var b in btns.Children.OfType<Button>()) { var it = b.Tag as string[]; if (it == null) continue; b.Content = want ? (FrameworkElement)Icons.Make(it[0], 13, Ui.Res("Ghosted")) : Icons.WithText(it[0], it[1], 12, Ui.Res("Ghosted")); b.Padding = want ? new Thickness(8, 5, 8, 5) : new Thickness(10, 4, 10, 4); }
+            };
             banner.Child = d; banner.Visibility = Visibility.Visible;
         }
 
@@ -836,9 +845,9 @@ namespace HallowFiles
             if (m == null) return;
             var sel = List.SelectedItems.Count;
             string s;
-            if (m.IsSearch) s = (m.Loading ? "Searching... " : "") + Fmt.Count(m.View.Count, "result") + (m.SearchCapped ? " (stopped at " + Searcher.MaxResults.ToString("N0") + ")" : "") + (m.SearchVia == "index" ? "  -  from Hallow Find's index" : !m.Loading ? "  -  searched the folders" : "");
+            if (m.IsSearch) s = (m.Loading ? "Searching... " : "") + Fmt.Count(m.View.Count, "result") + (m.SearchCapped ? " (stopped at " + Searcher.MaxResults.ToString("N0") + ")" : "") + (m.SearchNote != null ? "  -  " + m.SearchNote : ContentQuery.Is(m.Query) ? (m.Loading ? "  -  looking inside the files" : "") : m.SearchVia == "index" ? "  -  from Hallow Find's index" : !m.Loading ? "  -  searched the folders" : "");
             else if (m.Kind == "recycle") s = (m.Loading ? "Reading the Recycle Bin... " : "") + Fmt.Count(m.View.Count, "item") + " in the Recycle Bin" + (m.Loading ? "" : " (" + Fmt.Size(m.View.Items.Sum(e => e.Size)) + ")") + (m.Filter.Length > 0 || Active.BinFilter.Active ? " match the filters" : "");
-            else s = (m.Loading ? (m.Kind == "mtp" ? "Reading the device... " : "Listing... ") : "") + Fmt.Count(m.View.Count, "item") + (m.Filter.Length > 0 ? " match the filter" : "") + (m.Kind == "zip" ? "  -  inside an archive (read only)" : m.Kind == "mtp" ? "  -  on the device (read only)" : "");
+            else s = (m.Loading ? (m.Kind == "mtp" ? "Reading the device... " : "Listing... ") : "") + Fmt.Count(m.View.Count, "item") + (m.Filter.Length > 0 ? " match the filter" : "") + (m.Kind == "zip" ? (ZipPath.IsZipKind(ZipPath.ArchiveOf(m.Path)) ? "  -  inside a zip" : "  -  inside an archive (read only)") : m.Kind == "mtp" ? "  -  on the device (read only)" : "");
             if (sel > 0)
             {
                 long bytes = 0; bool dirs = false; foreach (FileEntry e in List.SelectedItems) { if (e.IsDir) { dirs = true; if (e.FolderSize > 0) bytes += e.FolderSize; } else bytes += e.Size; }
@@ -914,7 +923,7 @@ namespace HallowFiles
         {
             if (e.Key == Key.Enter)
             {
-                if (Active != null && Active.Loc.Path != null && FilterBox.Text.Trim().Length > 0) Search(FilterBox.Text);
+                if (Active != null && Active.Loc.Path != null && FilterBox.Text.Trim().Length > 0) Search(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && !ContentQuery.Is(FilterBox.Text) ? ContentQuery.Key + FilterBox.Text.Trim() : FilterBox.Text);   // 1.11: Shift+Enter searches inside the files
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)

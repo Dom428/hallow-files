@@ -58,7 +58,7 @@ namespace HallowFiles
         public string ShareText { get { return Share > 0 ? (Share * 100).ToString(Share < 0.1 ? "0.0" : "0", CultureInfo.CurrentCulture) + "%" : ""; } }
         public double SharePct { get { return Share * 100; } }
         public long SortSize { get { return IsDir ? (FolderSize >= 0 ? FolderSize : Math.Max(0, Size)) : Size; } }
-        public string Tip { get { return Name + "\n" + TypeText + (IsDir ? "" : "\n" + Fmt.Size(Size)) + "\n" + DateText + (IsCloudOnly ? "\nOnline only (OneDrive / cloud) - opening downloads it" : ""); } }
+        public string Tip { get { return Name + "\n" + TypeText + (IsDir ? "" : "\n" + Fmt.Size(Size)) + "\n" + DateText + (IsCloudOnly ? "\nOnline only (OneDrive / cloud) - opening downloads it" : "") + (Snippet != null ? "\n\nFound: " + Snippet : ""); } }
 
         // ---- 1.1 columns: Date created (free), cloud status (from the attributes), dimensions / duration (property system, lazily)
         string createdText;
@@ -347,7 +347,7 @@ namespace HallowFiles
         public double FirstBatchMs = -1, FullMs = -1;     // the last load (tests and the status line)
         public event Action Changed;                      // counts / loading state / error
         public event Action ViewReset;                    // the view was rebuilt (the window keeps its selection by name)
-        public bool IsSearch; public string Query; public string SearchVia; public bool SearchCapped;
+        public bool IsSearch; public string Query; public string SearchVia; public bool SearchCapped; public string SearchNote;   // 1.11: SearchNote = how a content search went
         readonly Dispatcher ui;
         CancellationTokenSource cts; FileSystemWatcher watcher; DispatcherTimer flush;
         readonly object qLock = new object(); readonly HashSet<string> pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase); bool overflow;

@@ -45,6 +45,13 @@ namespace HallowFiles.Tests
             Directory.CreateDirectory(Dir);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Program.LoadTheme(app);
+            // "--only v111": just the 1.11 tests
+            if (args.Contains("--only") && args.Contains("v111"))
+            {
+                try { Ok(Paths.TestMode && Paths.Dir == Dir, "test mode is on (data in the temp folder)"); New111(); }
+                catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
+                Family.Stopping = true; Cleanup(); Console.WriteLine(pass + " passed, " + fail + " failed"); return fail == 0 ? 0 : 1;
+            }
             // "--only v19": just the 1.9 tests (Gloam), for a quick run while working on them
             if (args.Contains("--only") && args.Contains("v19"))
             {
@@ -85,6 +92,7 @@ namespace HallowFiles.Tests
                 New18();   // tests\FilesTests18.cs (1.8: date sorting like Explorer, date groups, Hallow Torrents badges on a FAKE Torrents pipe)
                 New181();  // tests\FilesTests181.cs (1.8.1: Hallow's own dialog instead of Windows' MessageBox)
                 New19();   // tests\FilesTests19.cs (1.9: release names and "On Gloam" badges against a FAKE Jellyfin on 127.0.0.1 - never the real Gloam)
+                New111();  // tests\FilesTests111.cs (1.11: search inside files, writable zips on a FAKE Recycle Bin, the compact right-click menu)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

@@ -98,8 +98,11 @@ namespace HallowFiles.Tests
             w.Open(p, new List<FileEntry> { ze }, false); WaitFor(() => p.Active.Model != null && !p.Active.Model.Loading, 10000);
             Ok(p.Kind == "zip" && p.Active.Loc.Path == zip && p.List.Items.Count == 3, "opening a .zip in Hallow Files browses it (read only)");
             p.List.SelectedItems.Add(p.Active.Model.Find("a.txt"));
-            w.Delete(false); w.Delete(true); w.NewFolder(); w.RenameSelected(); w.CutCopy(true); DoEvents();
-            Ok(fake.Requests.Count == 0 && p.Active.Model.Find("a.txt") != null, "inside a zip, Delete / Shift+Delete / New folder / Rename / Cut do nothing to it");
+            // 1.11: zips can be changed (FilesTests111.cs) - here Delete is asked and declined, Rename isn't committed, Cut is refused
+            var keepAnswer11 = Ask.Answer; int asked11 = 0; Ask.Answer = a => { asked11++; return false; };
+            w.Delete(false); w.Delete(true); w.RenameSelected(); var ed = p.EditingEntry(); if (ed != null) ed.IsEditing = false; w.CutCopy(true); DoEvents();
+            Ask.Answer = keepAnswer11;
+            Ok(fake.Requests.Count == 0 && asked11 == 2 && c2.ZipEditsDone == 0 && p.Active.Model.Find("a.txt") != null, "inside a zip, Delete / Shift+Delete ask first (declined: nothing changes), Rename uncommitted and Cut change nothing");
             Ok(p.VisibleColumnKeys.Contains("name") && p.Active.Title == "zip src.zip", "the tab is titled after the zip");
             p.GoUp(); WaitFor(() => p.Active.Model != null && !p.Active.Model.Loading, 5000);
             Ok(p.Kind == "fs" && string.Equals(p.CurrentFolder, src, StringComparison.OrdinalIgnoreCase), "Up leaves the zip");

@@ -159,7 +159,10 @@ namespace HallowFiles
         public static void Start(FolderModel model, string root, string query, System.Windows.Threading.Dispatcher ui, bool useIndex)
         {
             var stop = model.BeginExternal();
-            model.Query = query; model.SearchCapped = false; model.SearchVia = "";
+            model.Query = query; model.SearchCapped = false; model.SearchVia = ""; model.SearchNote = null;
+            // 1.11: "content:words" - inside the files (Windows Search's index when it covers the folder, else a background grep)
+            var cq = ContentQuery.Parse(query);
+            if (cq != null) { ContentSearch.Start(model, root, cq, ui, stop); return; }
             var tag = TagStore.TagOfQuery(query);
             if (tag != null && TagSource != null)
             {

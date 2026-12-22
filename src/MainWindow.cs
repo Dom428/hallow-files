@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace HallowFiles
 {
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
         readonly Controller c;
         public readonly List<Pane> Panes = new List<Pane>();
@@ -340,7 +340,7 @@ namespace HallowFiles
         bool ReadOnlyHere()
         {
             var k = ActivePane.Kind;
-            if (k == "zip") { c.Flash("file-zipper", "Zips are read only in Hallow Files - extract it first (Extract all), then change the files.", 3); return true; }
+            if (k == "zip") { var why = ZipWritable(ZipPath.ArchiveOf(ActivePane.CurrentFolder)); c.Flash("file-zipper", why == null ? "That can't be done inside a zip - copy items out (Ctrl+C), or add, rename and delete them here." : "This archive is read only in Hallow Files (" + why + ") - extract it first, then change the files.", 3.5); return true; }   // 1.11
             if (k == "recycle") { c.Flash("trash-can", "The Recycle Bin is read only here: Restore puts items back, Empty deletes them for good.", 3); return true; }
             if (k == "mtp") { c.Flash("mobile-screen", "Phones and cameras are read only in Hallow Files - copy files to the PC (Copy to PC, or F5 in dual pane).", 3.5); return true; }
             return false;
@@ -348,6 +348,7 @@ namespace HallowFiles
 
         public void NewFolder()
         {
+            if (ActivePane.Kind == "zip" && ZipWritable(ZipPath.ArchiveOf(ActivePane.CurrentFolder)) == null) { NewFolderInZip(ActivePane); return; }   // 1.11
             if (ReadOnlyHere() || !InFolder) return;
             var dir = ActivePane.CurrentFolder; var name = UniqueName(dir, "New folder"); var p = ActivePane;
             c.Ops.Start(new OpRequest { Kind = OpKind.NewFolder, DestFolder = dir, NewNames = new List<string> { name }, Owner = Hwnd, Title = "New folder" }, r =>
@@ -400,6 +401,7 @@ namespace HallowFiles
         }
         public void Paste()
         {
+            if (ActivePane.Kind == "zip" && ActivePane.Active.Loc.Query == null) { PasteIntoZip(ActivePane); return; }   // 1.11
             if (ReadOnlyHere() || !InFolder) return;
             var dest = ActivePane.CurrentFolder;
             bool cut; var files = FileClipboard.Get(out cut);
@@ -424,6 +426,7 @@ namespace HallowFiles
         }
         public void Delete(bool permanently)
         {
+            if (ActivePane.Kind == "zip" && ActivePane.Selected.Count > 0) { DeleteInZip(ActivePane, ActivePane.Selected); return; }   // 1.11: out of the zip (the old zip goes to the Recycle Bin)
             if (ActivePane.Kind != "fs" && ActivePane.Selected.Count > 0) { ReadOnlyHere(); return; }
             var paths = SelectedPaths; if (paths.Count == 0 || !InFolder) return;
             var p = ActivePane; int idx = p.List.SelectedIndex;
@@ -438,12 +441,14 @@ namespace HallowFiles
         public void RenameSelected()
         {
             var sel = ActivePane.Selected; if (sel.Count == 0 || !ActivePane.InFolder) return;
+            if (ActivePane.Kind == "zip" && ZipWritable(ZipPath.ArchiveOf(ActivePane.CurrentFolder)) == null) { if (sel.Count > 1) c.Flash("pen", "Inside a zip, rename one item at a time.", 2.5); else ActivePane.StartRename(sel[0]); return; }   // 1.11
             if (ReadOnlyHere()) return;
             if (sel.Count > 1) { BulkRenameSelected(); return; }
             ActivePane.StartRename(sel[0]);
         }
         public void Rename(Pane p, FileEntry e, string newName)
         {
+            if (p.Kind == "zip") { RenameInZip(p, e, newName); return; }   // 1.11
             c.Ops.Start(new OpRequest { Kind = OpKind.Rename, Sources = new List<string> { e.FullPath }, NewNames = new List<string> { newName }, Owner = Hwnd, Title = "Renaming \"" + e.Name + "\"" }, r =>
             {
                 if (r.Ok) p.SelectWhenThere(new[] { newName }, null);
@@ -514,7 +519,7 @@ namespace HallowFiles
                 extra.Add(new MenuAction("Calculate folder size", () => c.CalculateSize(null, folder)));
                 extra.Add(new MenuAction(c.IsPinned(folder) ? "Unpin from Home" : "Pin to Home", () => { if (c.IsPinned(folder)) c.Unpin(folder); else c.Pin(folder); }));
                 extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
-                ShellMenu.Show(this, folder, null, extra, verb => HandleVerb(p, verb, sel));
+                ShowMenuOrCompact(p, sel, folder, null, extra, verb => HandleVerb(p, verb, sel), null);   // 1.11: the short menu first
                 return;
             }
             var paths = sel.Select(e => e.FullPath).ToList();
@@ -547,7 +552,7 @@ namespace HallowFiles
             if (p.Active.Loc.Query == null) extra.Add(new MenuAction("Compress to .zip", CompressSelected));
             extra.AddRange(V12Items(p, sel));
             Func<string, bool> promote = sel.Any(e => e.Cloud != CloudState.None) ? (Func<string, bool>)CloudStatus.IsCloudVerb : null;
-            ShellMenu.Show(this, itemFolder, paths, extra, verb => HandleVerb(p, verb, sel), promote);
+            ShowMenuOrCompact(p, sel, itemFolder, paths, extra, verb => HandleVerb(p, verb, sel), promote);   // 1.11: the short menu first
         }
         // 1.2: Tags (a submenu of colours), Resize or convert pictures, Open in Hallow Notes (only when it's installed)
         public List<MenuAction> V12Items(Pane p, List<FileEntry> sel)
@@ -626,34 +631,6 @@ namespace HallowFiles
         void SelectAfter(Pane p, string folder, OpResult r)
         {
             if (r != null && r.Ok && string.Equals(p.CurrentFolder, folder, StringComparison.OrdinalIgnoreCase)) p.SelectWhenThere(r.Done.Where(x => x.Value != null).Select(x => Path.GetFileName(x.Value)), null);
-        }
-        // inside a zip: Hallow's own menu (there's no shell menu for an entry of a zip that's browsed this way)
-        void ZipMenu(Pane p, List<FileEntry> sel)
-        {
-            var extra = new List<MenuAction>();
-            string zip, inner; if (!ZipPath.Split(p.CurrentFolder, out zip, out inner)) return;
-            var zipFolder = Path.GetDirectoryName(zip);
-            if (sel.Count > 0)
-            {
-                extra.Add(new MenuAction(sel.Count == 1 && sel[0].IsDir ? "Open" : "Open (from a temp copy)", () => Open(p, sel, false)));
-                if (sel.All(e => e.IsDir)) extra.Add(new MenuAction("Open in new tab", () => Open(p, sel, true)));
-                extra.Add(new MenuAction("Quick look\tSpace", () => QuickLookToggle()));
-                extra.Add(MenuAction.Sep());
-                extra.Add(new MenuAction("Copy\tCtrl+C", () => CutCopy(false)));
-                extra.Add(new MenuAction("Extract to " + Places.Pretty(zipFolder) + " (next to the zip)", () => ExtractSelected(p, zipFolder, null)));
-                var other = OtherPane; if (other != null && other.InRealFolder && other.Active.Loc.Query == null) extra.Add(new MenuAction("Extract to the other pane\tF5", () => ExtractSelected(p, other.CurrentFolder, other)));
-                extra.Add(new MenuAction("Extract to...", () => ExtractTo(p, null)));   // 1.7
-            }
-            else
-            {
-                extra.Add(new MenuAction("Extract everything to...", () => ExtractTo(p, null)));   // 1.7
-                extra.Add(new MenuAction("Extract all (to a new folder)", () => ExtractAll(p, false)));
-                extra.Add(new MenuAction("Extract here (next to the zip)", () => ExtractAll(p, true)));
-                extra.Add(new MenuAction("Refresh\tF5", () => p.Refresh()));
-            }
-            extra.Add(MenuAction.Sep());
-            extra.Add(new MenuAction("Read only: Hallow Files never changes a zip", null));
-            ShellMenu.Show(this, null, null, extra, null);
         }
         // the Recycle Bin: the items' own shell menu (Restore, Delete, Properties - Windows' verbs), plus Hallow's Restore / Empty
         void RecycleMenu(Pane p, List<FileEntry> sel)
@@ -924,6 +901,9 @@ namespace HallowFiles
             act("Group by date", null, "calendar-days", ActivePane.GroupOn(ActivePane.Active) ? "on - choose to turn off" : "off - choose to turn on", () => ActivePane.SetGroupByDate(!ActivePane.GroupOn(ActivePane.Active)));
             foreach (var md in new[] { FolderOrder.Auto, FolderOrder.Always, FolderOrder.Never }) { var m2 = md; act("Keep folders on top: " + FolderOrder.Label(m2).ToLowerInvariant(), null, "folder", m2 == FolderOrder.Auto ? "folders first, except when sorted by a date (like Explorer)" : null, () => ActivePane.SetFoldersOnTop(m2)); }
             act("What's using space here", null, "chart-pie", null, () => { ActivePane.ToggleSpace(); UpdateToolbar(); });
+            act("Search inside files here", "Shift+Enter", "magnifying-glass", "content:", () => SearchInsideFiles(ActivePane));   // 1.11
+            act("Add files to this zip", null, "file-circle-plus", "zip", () => AddToZipPick(ActivePane));   // 1.11
+            act("Short right-click menu first", null, "list", "compact context menu", () => { c.S.CompactMenu = !c.S.CompactMenu; c.S.Save(); c.Flash("list", c.S.CompactMenu ? "Right-click shows Hallow's short menu first (Show more options = Windows' full menu)." : "Right-click shows Windows' full menu.", 3); });   // 1.11
             act("Calculate folder size", null, "calculator", null, () => { var sel = ActivePane.Selected.Where(e => e.IsDir && !e.Virtual).ToList(); if (sel.Count > 0) foreach (var e in sel) c.CalculateSize(e, null); else if (ActivePane.InRealFolder) c.CalculateSize(null, ActivePane.CurrentFolder); });
             act("Compare the two folders", null, "arrow-right-arrow-left", "dual pane", () => CompareFolders());
             act("Find duplicate files", null, "clone", "this folder or a drive", () => FindDuplicates());

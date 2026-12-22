@@ -45,6 +45,7 @@ namespace HallowFiles
         }
         public static bool IsZipKind(string archive) { return archive != null && archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase); }
         public static bool IsZip(string path) { string z, i; return Split(path, out z, out i); }
+        public static string ArchiveOf(string path) { string z, i; return Split(path, out z, out i) ? z : null; }   // 1.11
         public static bool IsZipFile(string path) { return path != null && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && SafeExists(path); }
         static bool SafeExists(string p) { try { return File.Exists(p); } catch { return false; } }
         // an entry name that stays inside wherever it's extracted to (no "..", no drive / root, no invalid characters)

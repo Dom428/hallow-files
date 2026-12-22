@@ -149,6 +149,8 @@ namespace HallowFiles
         [DataMember] public string FoldersOnTop = FolderOrder.Auto;   // Keep folders on top: auto (like Explorer: not when sorting by a date) | always | never
         [DataMember] public bool GroupByDate = true;         // Today / Yesterday / ... groups when sorting by a date
         [DataMember] public bool ShowTorrents = true;        // Hallow Torrents' state on the files it downloads (badges, the Torrent column)
+        [DataMember] public bool CompactMenu = true;         // 1.11: right-click shows Hallow's short menu first ("Show more options" = Windows' full one)
+        [DataMember] public bool ContentIndex = true;        // 1.11: searches inside files use Windows Search's index when it covers the folder (off: always read the files)
         // ---- 1.9: Gloam (its Jellyfin server) - off until set up
         [DataMember] public bool GloamOn;                    // "On Gloam" badges on video files and release folders
         [DataMember] public string GloamServer;              // Jellyfin's address (http://host:8096)
@@ -165,7 +167,7 @@ namespace HallowFiles
         [DataMember] public string LastUpdateCheck;
         [DataMember] public string LastCrashShown;
 
-        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; TidyMode = "type"; FoldersOnTop = FolderOrder.Auto; GroupByDate = true; ShowTorrents = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
+        [OnDeserializing] void Defaults(StreamingContext c) { ShowExtensions = true; TypingFilters = true; DefaultView = "details"; SidebarWidth = 210; PreviewWidth = 330; PreviewHandlers = true; ConfirmDualCopy = true; RestoreSession = true; RememberFolderViews = true; OpenZipsInside = true; CompareDeep = true; DupesMinSize = 1; BigDeleteWarn = true; BigDeleteItems = 1000; BigDeleteGB = 10; AutoCleanDays = 30; TidyMode = "type"; FoldersOnTop = FolderOrder.Auto; GroupByDate = true; ShowTorrents = true; CompactMenu = true; ContentIndex = true; UseHallowAccent = true; Look = HallowFiles.Look.Follow; }
 
         public void Fix()
         {

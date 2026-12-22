@@ -3,7 +3,7 @@
 // extension are there, with Hallow's own items on top (Copy path, Open in Terminal, Open in Hallow Find, Calculate folder size...).
 // Submenus that draw themselves ("Open with", "Send to", "New") get their WM_INITMENUPOPUP / WM_DRAWITEM / WM_MEASUREITEM /
 // WM_MENUCHAR through IContextMenu2 / IContextMenu3. "rename" is done in the list itself (like Explorer); everything else is
-// invoked through the shell. Windows 11's compact menu isn't public API, so this is the full ("Show more options") menu.
+// invoked through the shell. 1.11: Hallow's own short menu (Files111.cs) comes first, like Windows 11's; its "Show more options" (and Shift+right-click, Shift+F10) opens this full menu.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -17,6 +17,7 @@ namespace HallowFiles
     {
         public string Label; public Action Run; public bool Separator;
         public List<MenuAction> Children; public bool Checked;   // 1.2: a submenu (Tags), check marks
+        public string Icon, Keys, Id; public bool Top;          // 1.11: the compact menu (an icon, the shortcut, a name for tests, the icon row at the top)
         public MenuAction(string label, Action run) { Label = label; Run = run; }
         public static MenuAction Sep() { return new MenuAction(null, null) { Separator = true }; }
     }
@@ -28,6 +29,7 @@ namespace HallowFiles
         const uint CMIC_MASK_UNICODE = 0x4000, CMIC_MASK_PTINVOKE = 0x20000000, CMIC_MASK_SHIFT_DOWN = 0x10000000, CMIC_MASK_CONTROL_DOWN = 0x40000000, CMIC_MASK_ASYNCOK = 0x100000;
         const int WM_INITMENUPOPUP = 0x117, WM_DRAWITEM = 0x2B, WM_MEASUREITEM = 0x2C, WM_MENUCHAR = 0x120;
         static IContextMenu2 cm2; static IContextMenu3 cm3;
+        public static Native.POINT? NextAt;   // 1.11: where the next full menu opens (the compact menu's spot), once
 
         // builds the shell's menu: items (all in one folder) or, with no items, the folder's background menu
         static IContextMenu Build(IntPtr hwnd, string folder, IList<string> items, out Shell.Pidls pidls, out IShellFolder bg)
@@ -120,7 +122,7 @@ namespace HallowFiles
                     flat.Add(a);
                 }
                 if (cm != null && extra.Count > 0 && Native.GetMenuItemCount(h) > pos) Native.InsertMenu(h, pos, Native.MF_BYPOSITION | Native.MF_SEPARATOR, UIntPtr.Zero, null);
-                Native.POINT pt; Native.GetCursorPos(out pt);
+                Native.POINT pt; if (NextAt.HasValue) { pt = NextAt.Value; NextAt = null; } else Native.GetCursorPos(out pt);   // 1.11: "Show more options" opens where the short menu was
                 if (src != null) src.AddHook(hook);
                 int cmd;
                 try { cmd = Native.TrackPopupMenuEx(h, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON, pt.X, pt.Y, hwnd, IntPtr.Zero); }

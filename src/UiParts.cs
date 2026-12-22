@@ -65,7 +65,8 @@ namespace HallowFiles
         }
         static string Target(Pane p, ListView list, DragEventArgs e)
         {
-            if (p.Kind != "fs") return null;   // zips are read only; the Recycle Bin takes deletes, not drops
+            if (p.Kind == "zip") { var w = Window.GetWindow(p) as MainWindow; return w != null && p.InFolder && w.ZipWritable(ZipPath.ArchiveOf(p.CurrentFolder)) == null ? p.CurrentFolder : null; }   // 1.11: into a zip (added, the files are only read)
+            if (p.Kind != "fs") return null;   // 7z / rar are read only; the Recycle Bin takes deletes, not drops
             var it = p.ItemAt(e.OriginalSource as DependencyObject);
             if (it != null && it.IsDir && !list.SelectedItems.Contains(it)) return it.FullPath;
             if (it != null && it.IsDir && !Dragging) return it.FullPath;
@@ -81,6 +82,7 @@ namespace HallowFiles
             string[] files; try { files = data.GetData(DataFormats.FileDrop) as string[]; } catch { files = null; }
             if (files == null || files.Length == 0) return DragDropEffects.None;
             var e = Decide(files, dest, keys.HasFlag(DragDropKeyStates.ControlKey), keys.HasFlag(DragDropKeyStates.ShiftKey));
+            if (e != DragDropEffects.None && ZipPath.IsZip(dest)) e = files.Any(f => TempArea.Inside(f)) ? DragDropEffects.None : DragDropEffects.Copy;   // 1.11: into a zip = a copy (not its own temp copies back in)
             if (e == DragDropEffects.Move && !allowed.HasFlag(DragDropEffects.Move)) e = DragDropEffects.Copy;
             if (e == DragDropEffects.Copy && !allowed.HasFlag(DragDropEffects.Copy)) e = DragDropEffects.None;
             return e;
@@ -108,6 +110,7 @@ namespace HallowFiles
             e.Effects = eff;
             var w = Window.GetWindow(p) as MainWindow; if (w == null) return;
             var list = files.ToList();
+            if (p.Kind == "zip") { e.Effects = DragDropEffects.Copy; w.Dispatcher.BeginInvoke(new Action(() => w.AddToZip(p, list))); return; }   // 1.11: always a copy into the zip
             w.Dispatcher.BeginInvoke(new Action(() => w.Transfer(eff == DragDropEffects.Move ? OpKind.Move : OpKind.Copy, list, dest, p)));
         }
     }
