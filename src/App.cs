@@ -19,14 +19,14 @@ using System.Windows.Threading;
 [assembly: AssemblyProduct("Hallow Files")]
 [assembly: AssemblyCompany("Hallow")]
 [assembly: AssemblyDescription("A faster file manager: tabs, dual pane, real shell menus, previews, bulk rename")]
-[assembly: AssemblyVersion("1.11.0.0")]
-[assembly: AssemblyFileVersion("1.11.0.0")]
+[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyFileVersion("1.12.0.0")]
 
 namespace HallowFiles
 {
     public static class Program
     {
-        public const string Version = "1.11";
+        public const string Version = "1.12";
         [STAThread]
         public static int Main(string[] args)
         {
@@ -62,6 +62,8 @@ namespace HallowFiles
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v181") { Snaps.V181(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v19": just the 1.9 views (On Gloam badges from a made-up Jellyfin library, Settings > Gloam)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v19") { Snaps.V19(sa, args[si + 1]); return 0; }
+                // "--snap <folder> --only v112": just the 1.12 views (passwords for archives, two-way sync)
+                if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v112") { Snaps.V112(sa, args[si + 1]); return 0; }
                 // "--snap <folder> --only v111": just the 1.11 views (the compact right-click menu, a zip you can change, search inside files)
                 if (oi >= 0 && oi + 1 < args.Length && args[oi + 1] == "v111") { Snaps.V111(sa, args[si + 1]); return 0; }
                 Snaps.All(sa, args[si + 1]); return 0;
@@ -262,7 +264,7 @@ namespace HallowFiles
         }
         public TidyUndoResult UndoTidy(TidyLog log, Window owner)
         {
-            var r = Tidy.Undo(log, Bin, owner, log != null && log.Copied.Count > 0 ? TrashOf() : null);   // 1.7: a mirror's copies go to the Recycle Bin
+            var r = log != null && log.SyncLeft != null ? SyncRun.Undo(log, Bin, owner, TrashOf()) : Tidy.Undo(log, Bin, owner, log != null && log.Copied.Count > 0 ? TrashOf() : null);   // 1.7: a mirror's copies go to the Recycle Bin
             TidyLogs.Save(); TidyFire();
             Flash("rotate-left", r.Text(), 4);
             return r;
@@ -429,32 +431,49 @@ namespace HallowFiles
         {
             if (SnapMode || e == null) return;
             var job = BackgroundJob("Opening " + e.Name + " from the zip");
-            new Thread(() =>
+            WithArchive(ZipPath.ArchiveOf(e.Folder) ?? e.Folder, owner, () => ZipBrowse.ToTemp(e), (p, err) =>   // 1.12: asks for the password when it needs one
             {
-                string p = null, err = null; try { p = ZipBrowse.ToTemp(e); } catch (Exception x) { err = x.Message; }
-                ui.BeginInvoke(new Action(() => { EndJob(job); if (p != null) ShellOpen(p, owner); else Flash("triangle-exclamation", "Couldn't take it out of the zip" + (err != null ? ": " + err : "."), 4); }));
-            }) { IsBackground = true, Name = "zip open" }.Start();
+                EndJob(job);
+                if (p != null) ShellOpen(p, owner); else if (err != null) Flash("triangle-exclamation", "Couldn't take it out of the zip: " + err, 4);
+            });
         }
         // zip entries (null = everything) -> staging -> IFileOperation copy into dest (a new folder named after the zip when asked)
         public void ExtractZip(string zip, IList<string> entries, string dest, string intoFolder, IntPtr owner, Action<OpResult> done)
         {
             if (SnapMode) return;
             var job = BackgroundJob("Unpacking " + Path.GetFileName(zip)); var stop = job.Cts.Token;
+            ArchivePassword.Hold(zip);
             new Thread(() =>
             {
-                string stage = null, err = null; List<string> tops = null;
+                string stage = null, err = null; List<string> tops = null; PasswordNeededException pw = null;
                 try
                 {
                     stage = TempArea.New("stage");
                     var into = intoFolder == null ? stage : Path.Combine(stage, intoFolder);
                     Directory.CreateDirectory(into);
-                    var made = ZipBrowse.Extract(zip, entries ?? ZipBrowse.TopEntries(zip), into, stop, b => job.Bytes = b);
+                    // 1.12: everything out of a .tar.gz = what's in the .tar, in one step
+                    string from = zip, tarDir = null;
+                    if (entries == null && SevenZip.IsTarball(zip)) { tarDir = TempArea.New("stage"); from = SevenZip.InnerTar(zip, tarDir, long.MaxValue, stop) ?? zip; }
+                    List<string> made;
+                    try { made = ZipBrowse.Extract(from, entries ?? ZipBrowse.TopEntries(from), into, stop, b => job.Bytes = b); } finally { TempArea.Remove(tarDir); }
                     tops = intoFolder == null ? made : new List<string> { into };
                 }
+                catch (PasswordNeededException x) { pw = x; }
                 catch (Exception x) { err = x.Message; }
                 ui.BeginInvoke(new Action(() =>
                 {
                     EndJob(job);
+                    // 1.12: a password is needed (or the last one was wrong): ask and start over from empty staging; Cancel = nothing was unpacked
+                    if (pw != null)
+                    {
+                        TempArea.Remove(stage);
+                        bool again = !job.Cancelled && ArchivePassword.AskFor(LastActive, pw.Archive, pw.Wrong);
+                        if (again) ExtractZip(zip, entries, dest, intoFolder, owner, done);
+                        ArchivePassword.Release(zip);
+                        if (!again) { ForgetPasswords(); if (done != null) done(new OpResult { Error = "cancelled", Cancelled = true, Hr = -1 }); }
+                        return;
+                    }
+                    ArchivePassword.Release(zip); ForgetPasswords();
                     if (job.Cancelled || err != null || tops == null || tops.Count == 0)
                     {
                         TempArea.Remove(stage);

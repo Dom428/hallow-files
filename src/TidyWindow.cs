@@ -85,7 +85,7 @@ namespace HallowFiles
             scopes.Children.Clear(); tabs.Children.Clear();
             Action<string, string, string> scope = (text, path, tip) =>
             {
-                var b = new ToggleButton { Style = Ui.St("Pill"), Content = text, ToolTip = tip, IsChecked = Tidy.Same(path, Folder), Margin = new Thickness(0, 0, 6, 4) };
+                var b = new SwitchToggle { Style = Ui.St("Pill"), Content = text, ToolTip = tip, IsChecked = Tidy.Same(path, Folder), Margin = new Thickness(0, 0, 6, 4) };
                 b.Click += (s, e) => { Folder = path; BuildChoose(); Scan(); };
                 scopes.Children.Add(b);
             };
@@ -93,7 +93,7 @@ namespace HallowFiles
             scope("Downloads", env.Downloads, env.Downloads); scope("Desktop", env.Desktop, env.Desktop);
             Action<string, string> tb = (key, text) =>
             {
-                var b = new ToggleButton { Style = Ui.St("Tab"), Content = text, IsChecked = Tab == key && View == "plan", Height = 34 };
+                var b = new SwitchToggle { Style = Ui.St("Tab"), Content = text, IsChecked = Tab == key && View == "plan", Height = 34 };
                 b.Click += (s, e) => { Tab = key; View = "plan"; BuildChoose(); Fill(); };
                 tabs.Children.Add(b);
             };
@@ -179,7 +179,7 @@ namespace HallowFiles
             foreach (var kv in new[] { new[] { "type", "By type" }, new[] { "month", "By month" } })
             {
                 var key = kv[0];
-                var b = new ToggleButton { Style = Ui.St("Pill"), Content = kv[1], IsChecked = Mode == key, Margin = new Thickness(0, 0, 6, 0), ToolTip = key == "type" ? "Pictures, Videos, Music, Documents, Archives, Installers, Code, Other" : "A folder per month, like 2026-11" };
+                var b = new SwitchToggle { Style = Ui.St("Pill"), Content = kv[1], IsChecked = Mode == key, Margin = new Thickness(0, 0, 6, 0), ToolTip = key == "type" ? "Pictures, Videos, Music, Documents, Archives, Installers, Code, Other" : "A folder per month, like 2026-11" };
                 b.Click += (s, e) => SetMode(key);
                 modes.Children.Add(b);
             }
@@ -200,7 +200,7 @@ namespace HallowFiles
         {
             var sp = new StackPanel { Margin = new Thickness(4, 4, 4, 10) };
             var head = new DockPanel { Margin = new Thickness(2, 2, 2, 4) };
-            var cb = new CheckBox { Style = Ui.St("Tick"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 10, 0), IsEnabled = !g.Busy && g.Items.Count > 0, ToolTip = "Tick or untick everything in this group" };
+            var cb = new SwitchBox { Style = Ui.St("Tick"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 10, 0), IsEnabled = !g.Busy && g.Items.Count > 0, ToolTip = "Tick or untick everything in this group" };
             cb.IsChecked = g.Items.Count > 0 && g.Items.All(i => i.On) ? true : g.Items.Any(i => i.On) ? (bool?)null : false;
             cb.Click += (s, e) => { bool on = !g.Items.All(i => i.On); foreach (var i in g.Items) i.On = on; Fill(); };
             DockPanel.SetDock(cb, Dock.Left); head.Children.Add(cb);
@@ -233,7 +233,7 @@ namespace HallowFiles
         {
             var row = new Border { Padding = new Thickness(36, 3, 8, 3), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, ToolTip = it.Path + (it.Dest != null ? "\n-> " + it.Dest : "") };
             var d = new DockPanel();
-            var cb = new CheckBox { Style = Ui.St("Tick"), IsChecked = it.On, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            var cb = new SwitchBox { Style = Ui.St("Tick"), IsChecked = it.On, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
             cb.Click += (s, e) => { it.On = cb.IsChecked == true; UpdateTotals(); };
             DockPanel.SetDock(cb, Dock.Left); d.Children.Add(cb);
             var size = new TextBlock { Text = it.IsDir ? "" : Fmt.Size(it.Size), Foreground = Ui.Res("Muted"), FontSize = 11.5, Width = narrow ? 64 : 80, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };

@@ -1,9 +1,20 @@
-HALLOW FILES 1.11 - a faster file manager for Windows 11
+HALLOW FILES 1.12 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.12 - ARCHIVES WITH A PASSWORD, TWO-WAY SYNC
+- Protected 7z, rar and zip archives (with 7-Zip installed) ask for their password, say so when it's wrong and let you try
+  again. Cancel leaves nothing half-extracted. The password is never saved.
+- .tar.gz / .tgz files open straight to what's inside.
+- Two-way sync: Compare folders > "Sync both ways...", or Ctrl+K. Changed files go either way, and a file changed on both
+  sides is yours to decide. Save a pair by name to run it again and to carry deletions over. You see the list first,
+  deleted and replaced files go to the Recycle Bin (or a .hallow-sync-old folder on a NAS or USB stick), and Undo puts
+  everything back. A missing, empty or different drive stops the sync instead of counting as "everything deleted".
+- Fixed: extracting 7z, rar and tar archives through 7-Zip never unpacked anything.
+- Switches, tabs and option buttons work for screen readers and other accessibility tools.
 
 NEW IN 1.11 - SEARCH INSIDE FILES, ZIPS YOU CAN CHANGE, A SHORT RIGHT-CLICK MENU
 - Search inside files: type content:invoice 2026 in the filter box and press Enter (or type the words and press

@@ -22,7 +22,7 @@ namespace HallowFiles.Tests
     {
         static void New111()
         {
-            Ok(Program.Version == "1.11" && FileVersionInfo.GetVersionInfo(typeof(Controller).Assembly.Location).FileVersion == "1.11.0.0", "1.11: version 1.11 (file version 1.11.0.0)");
+            Ok(Program.Version == "1.12" && FileVersionInfo.GetVersionInfo(typeof(Controller).Assembly.Location).FileVersion == "1.12.0.0", "1.11: version 1.12 (file version 1.12.0.0)");
             ContentQueries111();
             ContentScan111();
             ContentGrep111();

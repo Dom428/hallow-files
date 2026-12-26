@@ -107,7 +107,7 @@ namespace HallowFiles
     // ---------------------------------------------------------------- the log (Undo, history)
     [DataContract] public class TidyMove { [DataMember] public string From, To; }
     [DataContract] public class TidyRecycled { [DataMember] public string Path; [DataMember] public long Size; [DataMember] public bool IsDir; [DataMember] public string WhenUtc; }
-    [DataContract] public class TidyCopy { [DataMember] public string Path; [DataMember] public bool IsDir; }   // 1.7: a copy a mirror made
+    [DataContract] public class TidyCopy { [DataMember] public string Path; [DataMember] public bool IsDir; [DataMember(EmitDefaultValue = false)] public long Size, Time; }   // 1.7: a copy a mirror made (1.12: or a sync, with how it looked then)
     [DataContract]
     public class TidyLog
     {
@@ -118,11 +118,15 @@ namespace HallowFiles
         [DataMember] public List<string> MadeFolders = new List<string>();
         [DataMember] public List<string> Skipped = new List<string>();   // "name - why"
         [DataMember] public List<TidyCopy> Copied = new List<TidyCopy>();   // 1.7: what a folder mirror copied in (Undo sends these to the Recycle Bin)
+        // 1.12: a two-way sync's log: its two folders, what it remembers (a file), empty folders it removed, names it changed (null = not a sync)
+        [DataMember(EmitDefaultValue = false)] public string SyncLeft, SyncRight, SyncState;
+        [DataMember(EmitDefaultValue = false)] public List<string> Removed;
+        [DataMember(EmitDefaultValue = false)] public List<TidyMove> Recased;
         [OnDeserializing] void D(StreamingContext c) { Moves = new List<TidyMove>(); Recycled = new List<TidyRecycled>(); MadeFolders = new List<string>(); Skipped = new List<string>(); Copied = new List<TidyCopy>(); }
         public long RecycledBytes { get { return Recycled.Sum(r => Math.Max(0, r.Size)); } }
         public int FolderCount { get { return Moves.Select(m => System.IO.Path.GetDirectoryName(m.To)).Distinct(StringComparer.OrdinalIgnoreCase).Count(); } }
         public DateTime When { get { DateTime t; return DateTime.TryParse(WhenUtc, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) ? t : DateTime.MinValue; } }
-        public bool Empty { get { return Moves.Count == 0 && Recycled.Count == 0 && (Copied == null || Copied.Count == 0); } }
+        public bool Empty { get { return Moves.Count == 0 && Recycled.Count == 0 && (Copied == null || Copied.Count == 0) && (SyncLeft == null || (MadeFolders.Count == 0 && (Removed == null || Removed.Count == 0) && (Recased == null || Recased.Count == 0))); } }
         // "Moved 42 files into 5 folders · 1.8 GB to the Recycle Bin"
         public string Text()
         {
@@ -248,7 +252,8 @@ namespace HallowFiles
                 if (!File.Exists(path)) return "it isn't there any more";
                 byte[] data; try { using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) { data = new byte[s.Length]; int n = 0, k; while (n < data.Length && (k = s.Read(data, n, data.Length - n)) > 0) n += k; } }
                 catch (IOException) { return "it's in use"; }
-                Bin.Add(name, data, null, DateTime.UtcNow, from);
+                var when = File.GetLastWriteTimeUtc(path); var kept = Bin.Add(name, data, null, DateTime.UtcNow, from).Tag as string;
+                if (Paths.InTestDir(kept) && File.Exists(kept)) File.SetLastWriteTimeUtc(kept, when);   // 1.12: the real bin keeps a file's date too
                 File.Delete(path);
             }
             Recycled.Add(path); return null;

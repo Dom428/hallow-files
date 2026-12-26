@@ -316,7 +316,7 @@ namespace HallowFiles
             {
                 var ff = f;
                 var d = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
-                var cb = new CheckBox { IsChecked = f.Delete, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0), ToolTip = "Marked = goes to the Recycle Bin" };
+                var cb = new SwitchBox { IsChecked = f.Delete, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0), ToolTip = "Marked = goes to the Recycle Bin" };
                 cb.Click += (s, e) => { ff.Delete = cb.IsChecked == true; SetButton(); };
                 DockPanel.SetDock(cb, Dock.Left); d.Children.Add(cb);
                 var date = new TextBlock { Text = f.Modified.ToString("yyyy-MM-dd HH:mm"), Foreground = Ui.Res("Muted"), Width = 120, TextAlignment = TextAlignment.Right, FontSize = 12 };

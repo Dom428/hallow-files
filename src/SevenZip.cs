@@ -16,12 +16,17 @@ using Microsoft.Win32;
 
 namespace HallowFiles
 {
-    public class ArcEntry { public string Path; public bool IsDir; public long Size; public long Modified; }   // Path with "/"; Modified FILETIME UTC
+    public class ArcEntry { public string Path; public bool IsDir, Encrypted; public long Size; public long Modified; }   // Path with "/"; Modified FILETIME UTC; Encrypted = 1.12, needs the password
 
     public static class SevenZip
     {
         public static readonly string[] Exts = { ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz2", ".xz", ".txz" };
         public static bool IsArchiveName(string name) { var x = Path.GetExtension(name ?? "").ToLowerInvariant(); return Exts.Contains(x); }
+        // 1.12: a .tar packed once more (.tar.gz, .tgz, ...): opened in one step
+        static readonly string[] TarExts = { ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz" };
+        // "photos.tar.gz" -> "photos": the folder "Extract all" makes
+        public static string BareName(string file) { var b = Path.GetFileNameWithoutExtension(file); return b.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) && b.Length > 4 ? b.Substring(0, b.Length - 4) : b; }
+        public static bool IsTarball(string name) { return name != null && TarExts.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase)); }
 
         static string exe; static bool looked;
         // HALLOW_FILES_7Z: a 7z.exe to use (tests), or "none" to act as if 7-Zip isn't installed
@@ -82,6 +87,7 @@ namespace HallowFiles
                 e.IsDir = (cur.TryGetValue("Folder", out v) && v.Trim() == "+") || (cur.TryGetValue("Attributes", out v) && v.Trim().StartsWith("D"));
                 if (cur.TryGetValue("Size", out v)) { long n; if (long.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) e.Size = n; }
                 if (cur.TryGetValue("Modified", out v)) e.Modified = Time(v);
+                e.Encrypted = !e.IsDir && cur.TryGetValue("Encrypted", out v) && v.Trim() == "+";   // 1.12
                 if (e.IsDir && !e.Path.EndsWith("/")) e.Path += "/";
                 if (e.Path.Length > 0 && e.Path != "/") list.Add(e);
                 cur = null;
@@ -120,17 +126,27 @@ namespace HallowFiles
             var stamp = Stamp(archive);
             lock (cache) { KeyValuePair<string, List<ArcEntry>> hit; if (cache.TryGetValue(archive, out hit) && hit.Key == stamp) return hit.Value; }
             var x = Exe; if (x == null) throw new IOException("7-Zip isn't installed - Hallow Files uses it to look inside ." + Path.GetExtension(archive).TrimStart('.') + " files.");
-            string err; var output = RunTool(x, new[] { "l", "-slt", "-sccUTF-8", "-pnone", "-y", "--", archive }, 60000, CancellationToken.None, out err);
-            string perr; var list = Parse(output, out perr);
-            if (perr != null && list.Count == 0) throw new IOException(perr + (err != null ? " " + err : ""));
+            // 1.12: no -p: 7-Zip asks on standard input when even the file names are encrypted (nothing there = it stops)
+            var pw = ArchivePassword.Take(archive); ToolResult r;
+            try { r = Run(x, new[] { "l", "-slt", "-sccUTF-8", "-y", "--", archive }, 60000, CancellationToken.None, pw, null); } finally { ArchivePassword.Wipe(pw); }
+            string perr; var list = Parse(r.Out, out perr);
+            if (perr != null && list.Count == 0)
+            {
+                if (r.Asked || r.WrongPassword) { ArchivePassword.Forget(archive); throw new PasswordNeededException(archive, pw != null); }
+                throw new IOException(perr + (r.Error != null ? " " + r.Error : ""));
+            }
             list = list.Where(e => ZipPath.SafeName(e.Path)).ToList();
             lock (cache)
             {
                 cache[archive] = new KeyValuePair<string, List<ArcEntry>>(stamp, list); cacheOrder.Remove(archive); cacheOrder.Add(archive);
-                while (cacheOrder.Count > 4) { cache.Remove(cacheOrder[0]); cacheOrder.RemoveAt(0); }
+                if (r.Asked) lockedNames.Add(archive); else lockedNames.Remove(archive);
+                while (cacheOrder.Count > 4) { cache.Remove(cacheOrder[0]); lockedNames.Remove(cacheOrder[0]); cacheOrder.RemoveAt(0); }
             }
             return list;
         }
+        // 1.12: archives whose names needed the password; when it's forgotten the listing goes too
+        static readonly HashSet<string> lockedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public static void ForgetLocked(string archive) { lock (cache) if (lockedNames.Remove(archive)) { cache.Remove(archive); cacheOrder.Remove(archive); } }
         static string Stamp(string f) { try { var i = new FileInfo(f); return i.Length + "|" + i.LastWriteTimeUtc.Ticks; } catch { return ""; } }
 
         // extracts the given entries ("a/b.txt", folders "a/") into dest, each as a top-level item named after its last part;
@@ -156,9 +172,20 @@ namespace HallowFiles
                 var listFile = Path.Combine(work, "~list.txt");
                 File.WriteAllText(listFile, string.Join("\n", files.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => f.Replace('/', '\\'))), new UTF8Encoding(false));
                 var outDir = Path.Combine(work, "out"); Directory.CreateDirectory(outDir);
-                string err;
-                RunTool(x, new[] { "x", "-y", "-bd", "-sccUTF-8", "-scsUTF-8", "-spd", "-pnone", "-o" + outDir, "--", archive, "@" + listFile }, -1, stop, out err, () => { if (bytes != null) bytes(SizeOf(outDir)); });
+                // (1.12: the list goes in as -i@file: after "--" 7-Zip takes "@file" for a file's name and unpacks nothing)
+                // 1.12: encrypted files need the password; a wrong one stops the run and nothing leaves the work folder
+                bool names; lock (cache) names = lockedNames.Contains(archive);
+                var want = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+                bool locked = names || all.Any(e => e.Encrypted && want.Contains(e.Path.TrimEnd('/')));
+                var pw = locked ? ArchivePassword.Take(archive) : null;
+                if (locked && pw == null) throw new PasswordNeededException(archive, false);
+                ToolResult run;
+                try { run = Run(x, new[] { "x", "-y", "-bd", "-sccUTF-8", "-scsUTF-8", "-spd", "-o" + outDir, "-i@" + listFile, "--", archive }, -1, stop, pw, () => { if (bytes != null) bytes(SizeOf(outDir)); }); }
+                finally { ArchivePassword.Wipe(pw); }
                 if (stop.IsCancellationRequested) return tops;
+                if (run.WrongPassword || (run.Asked && pw == null)) { ArchivePassword.Forget(archive); throw new PasswordNeededException(archive, pw != null); }
+                var err = run.Error;
+                if (locked && err != null) throw new IOException(err);
                 foreach (var w in wants)
                 {
                     var rel = w.Replace('/', '\\').TrimEnd('\\'); if (!ZipPath.SafeName(w)) continue;
@@ -174,6 +201,22 @@ namespace HallowFiles
             finally { TempArea.Remove(work); }
             return tops;
         }
+        // 1.12: the .tar inside a .tar.gz, unpacked into dir (Hallow's temp area) - null when there isn't exactly one .tar in it, or it
+        // grows past max bytes (the size a .gz states can't be trusted). fromTar remembers which file a temp .tar came out of.
+        public static string InnerTar(string archive, string dir, long max, CancellationToken stop)
+        {
+            var l = List(archive).Where(e => !e.IsDir).ToList();
+            if (l.Count != 1 || !l[0].Path.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) || l[0].Path.IndexOf('/') >= 0 || l[0].Size > max) return null;
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(stop))
+            {
+                var got = Extract(archive, new[] { l[0].Path }, dir, cts.Token, b => { if (b > max) cts.Cancel(); });
+                if (got.Count != 1 || cts.IsCancellationRequested || new FileInfo(got[0]).Length > max) { foreach (var g in got) try { File.Delete(g); } catch { } return null; }
+                lock (fromTar) fromTar[got[0]] = archive;
+                return got[0];
+            }
+        }
+        static readonly Dictionary<string, string> fromTar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static string OriginOf(string tar) { string o; lock (fromTar) return tar != null && fromTar.TryGetValue(tar, out o) ? o : null; }
         public static List<string> TopEntries(string archive)
         {
             var tops = new List<string>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -183,23 +226,47 @@ namespace HallowFiles
         static bool InsideOf(string p, string root) { try { var r = Path.GetFullPath(root).TrimEnd('\\') + "\\"; return Path.GetFullPath(p).StartsWith(r, StringComparison.OrdinalIgnoreCase); } catch { return false; } }
         static long SizeOf(string dir) { long n = 0; try { foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories)) n += f.Length; } catch { } return n; }
 
-        // runs 7z.exe hidden, below normal priority; stdout as UTF-8. timeoutMs < 0 = until done or stopped (then it's ended)
+        // 1.12: one 7-Zip run. Asked = it wanted a password; WrongPassword = the one it got didn't work (or the encrypted data is damaged)
+        public class ToolResult { public string Out = "", Error; public bool Asked, WrongPassword; }
+        static readonly System.Text.RegularExpressions.Regex wrongPw = new System.Text.RegularExpressions.Regex(@"Wrong password\??( :|\s*$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         public static string RunTool(string exePath, string[] args, int timeoutMs, CancellationToken stop, out string error, Action tick = null)
         {
-            error = null;
+            var r = Run(exePath, args, timeoutMs, stop, null, tick); error = r.Error; return r.Out;
+        }
+        // Process opens standard input with Console.InputEncoding and, when Windows runs in UTF-8, writes a byte order mark there first -
+        // 7-Zip would take it for the start of the password. An encoding without the mark is put in its place.
+        static void NoMark()
+        {
+            try
+            {
+                if (Console.InputEncoding.GetPreamble().Length == 0) return;
+                var f = typeof(Console).GetField("_inputEncoding", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                if (f != null) f.SetValue(null, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+        // runs 7z.exe hidden, below normal priority; stdout as UTF-8. timeoutMs < 0 = until done or stopped (then it's ended).
+        // password (UTF-8, or null) goes to standard input as one line, then that closes - so 7-Zip never waits for more
+        public static ToolResult Run(string exePath, string[] args, int timeoutMs, CancellationToken stop, byte[] password, Action tick)
+        {
+            var res = new ToolResult(); string error = null; bool wrong = false;
+            NoMark();
             var psi = new ProcessStartInfo(exePath, string.Join(" ", args.Select(Quote))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             using (var p = Process.Start(psi))
             {
                 try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+                try { if (password != null) { var si = p.StandardInput.BaseStream; si.Write(password, 0, password.Length); si.WriteByte(10); si.Flush(); } } catch (IOException) { }   // it ended without asking
                 try { p.StandardInput.Close(); } catch { }
                 var outText = new StringBuilder(); var errText = new StringBuilder();
                 p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (outText) outText.AppendLine(e.Data); };
-                p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (errText) errText.AppendLine(e.Data); };
+                p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (errText) { errText.AppendLine(e.Data); if (wrongPw.IsMatch(e.Data)) wrong = true; } };
                 p.BeginOutputReadLine(); p.BeginErrorReadLine();
                 var sw = Stopwatch.StartNew();
                 while (!p.WaitForExit(200))
                 {
                     if (tick != null) tick();
+                    if (wrong) { try { p.Kill(); p.WaitForExit(3000); } catch { } break; }   // 1.12: no point in going through the rest
                     if (stop.IsCancellationRequested || (timeoutMs >= 0 && sw.ElapsedMilliseconds > timeoutMs))
                     {
                         try { p.Kill(); p.WaitForExit(3000); } catch { }
@@ -210,7 +277,11 @@ namespace HallowFiles
                 try { p.WaitForExit(); } catch { }
                 var e2 = errText.ToString().Trim();
                 if (error == null && p.HasExited && p.ExitCode != 0) error = e2.Length > 0 ? e2.Split('\n').First(l => l.Trim().Length > 0).Trim() : "The archive engine stopped with code " + p.ExitCode + ".";
-                return outText.ToString();
+                res.Out = outText.ToString(); res.Error = error;
+                var lines = res.Out.Split('\n');
+                res.Asked = lines.Any(l => l.StartsWith("Enter password", StringComparison.OrdinalIgnoreCase));
+                res.WrongPassword = wrong || lines.Any(l => l.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase) && wrongPw.IsMatch(l));
+                return res;
             }
         }
         static string Quote(string a) { if (a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return a; return "\"" + a.Replace("\"", "\\\"") + "\""; }

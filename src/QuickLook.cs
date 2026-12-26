@@ -107,7 +107,7 @@ namespace HallowFiles
             if (recycled && data != null) { Load(e, data, g); return; }
             if (recycled) { Async(g, () => Shell.Image(e.Tag as string, 512, Shell.SIIGBF_BIGGERSIZEOK), r => body.Content = Big(r as ImageSource ?? e.Icon, "In the Recycle Bin - from " + e.RelFolder)); return; }
             if (e.Virtual && e.Size > (MediaPreview.IsMedia(e.Ext) ? 128L : 64L) * 1024 * 1024) { body.Content = Note(e.DevObject != null ? "Too big to preview from the device - Enter opens it." : "Too big to preview from inside the archive - Enter opens it."); return; }
-            Async(g, () => e.Virtual ? ZipBrowse.ToTemp(e) : e.FullPath, r => { var path = r as string; if (path == null) { body.Content = Note("Couldn't read it."); return; } Load(e, path, g); });
+            Async(g, () => { try { return e.Virtual ? ZipBrowse.ToTemp(e) : e.FullPath; } catch (PasswordNeededException x) { return x; } }, r => { if (r is PasswordNeededException) { body.Content = Note("This file is protected with a password - Enter opens it and asks for the password."); return; } var path = r as string; if (path == null) { body.Content = Note("Couldn't read it."); return; } Load(e, path, g); });
         }
         // --snap: made-up content
         public void ShowFake(Pane p, FileEntry e, ImageSource img, string text)

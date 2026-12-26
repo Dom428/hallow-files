@@ -259,7 +259,7 @@ namespace HallowFiles
             if (sel.Count == 1 && !sel[0].IsDir && ZipPath.IsArchiveName(sel[0].Name))
             {
                 var z = sel[0].FullPath;
-                l.Add(A("extract-all", "Extract all (to a new folder)", "box-open", null, () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, Path.GetFileNameWithoutExtension(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
+                l.Add(A("extract-all", "Extract all (to a new folder)", "box-open", null, () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, SevenZip.BareName(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
                 l.Add(A("extract-to", "Extract to...", "folder-open", null, () => ExtractTo(p, null)));
             }
             if (!search) l.Add(A("compress", "Compress to .zip", "file-zipper", null, CompressSelected));

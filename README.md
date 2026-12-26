@@ -10,6 +10,28 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.12 - archives with a password, two-way sync
+
+- **Archives with a password**: opening, previewing or extracting a protected 7z, rar or zip (through an installed 7-Zip) asks for
+  the password in Hallow's own dialog, says so when it's wrong and lets you try again - also when the file names are hidden, or when
+  only some of the files are protected (the others open without it). **Cancel** leaves nothing half-extracted. The password is kept
+  in memory only, while that archive is open: it's never saved, logged, shown in an error or put on a command line (7-Zip gets it
+  through its standard input).
+- **.tar.gz / .tgz in one step**: they open straight to the files (up to 512 MB unpacked; bigger ones show the `.tar` first).
+- **Two-way sync**: *Compare folders > Sync both ways...*, the More menu or Ctrl+K. A file that changed on one side goes to the
+  other; changed on **both** sides is a **clash** that you decide (or *Newest for all clashes*). Save the pair under a name and
+  Hallow Files remembers how the files looked after each sync, so a file you deleted on one side can be deleted on the other - only
+  when it's known that both sides had it. You always see the list first, with a tick on every item, and then a summary to say yes to.
+  - Deleted files and replaced copies go to the **Recycle Bin**. A side without one (a NAS, a USB stick) keeps them in its own
+    `.hallow-sync-old` folder. **Undo** puts everything back, also from Tidy up's history.
+  - A side that's missing, empty or another drive than last time **stops the sync** instead of counting as "everything deleted".
+    When a lot would be deleted at once, nothing is ticked and it asks once more.
+  - A new copy gets its name only when it's complete, so stopping (or a power cut) in the middle leaves both sides usable.
+- **Fixed**: extracting through 7-Zip (7z, rar, tar) never unpacked anything; it does now.
+- Switches, tabs and option buttons work for screen readers and other accessibility tools.
+- Tests: `tests\FilesTests112.cs` (passwords, against a fake 7-Zip and, where there is one, the real one) and
+  `tests\FilesTests112s.cs` (sync, on temp folders with a **fake** Recycle Bin); pictures with `--snap <folder> --only v112`.
+
 ## What's new in 1.11 - search inside files, zips you can change, a short right-click menu
 
 - **Search inside files**: type `content:invoice 2026` in the filter box and press Enter (or type the words and press
@@ -568,10 +590,16 @@ tests this is only ever exercised against a fake registry.
   an empty or "isn't connected" folder - unlock it and choose "File transfer". There's no live update while a device folder is open
   (F5 refreshes), search (Enter) doesn't look through devices, and files are previewed / opened from a temp copy (preview: up to
   32 MB, media 128 MB).
-- **7z / rar / tar / gz (1.3)** need 7-Zip installed and are read only like zips; a `.tar.gz` / `.tgz` shows the `.tar` inside first
-  (open it to browse it). Encrypted archives (and archives with encrypted names) show 7-Zip's error - there's no password prompt.
-  Extract progress is the size unpacked so far. 7-Zip wasn't installed on the development PC, so only the listing parser was tested
-  there (a real 7z.exe run is part of the tests and runs wherever 7-Zip is installed).
+- **7z / rar / tar / gz (1.3)** need 7-Zip installed and are read only like zips; a `.tar.gz` / `.tgz` opens straight to its files up
+  to 512 MB (1.12), a bigger one shows the `.tar` inside first. Extract progress is the size unpacked so far.
+- **Passwords (1.12)** need 7-Zip too, also for zips. Tested with 7-Zip 25.01 and 26.01 on 7z and zip; protected `.rar` files weren't
+  tested (nothing free can make one), and a very old 7-Zip may not take letters outside plain ASCII in a password. A file you open
+  from a protected archive is an unprotected temp copy, like from any archive, and is cleared after at most 2 days. A zip with
+  protected files can't be changed.
+- **Two-way sync (1.12)**: a pair that isn't saved never deletes, it only copies. Junctions, links, online-only cloud files and hidden
+  system files are left out (the list says which). A file renamed on one side is a deletion plus a new file. Hallow Files never
+  empties `.hallow-sync-old` by itself. It was tested on this PC's own drive with made-up missing, swapped and unreadable drives,
+  not on a real NAS or FAT stick. Nothing runs by itself: a sync starts only when you press it.
 - **Find duplicates (1.3)** compares contents only (names don't matter); it lists up to 400 groups in the window (the helpers mark
   all of them), skips online-only cloud files and protected OS files, and a whole-drive scan leaves out Windows / Program Files /
   ProgramData. Files changed between the scan and deleting aren't re-checked - scan again if you've been editing. Deleting is
@@ -664,6 +692,8 @@ tests this is only ever exercised against a fake registry.
 - **Network locations** (1.7): `settings.json` (`NetPlaces`) keeps each one's path and name - never a user name or password;
   passwords are Windows' own business (its prompt, its Credential Manager). `status.json` and the pipe never name a location.
 - **Mirror** (1.7) writes what it copied and recycled (paths) to `tidy-history.json` (last 20), on this PC only, for Undo.
+- **Two-way sync** (1.12): `sync-pairs.json` has the saved pairs (names and folders), `sync\<id>.txt` the names, sizes and dates of
+  their files after the last sync - on this PC only, removed with *Forget pair*. **Archive passwords** (1.12) are never written anywhere.
 - **Search inside files** (1.11) asks Windows Search (on this PC) one read-only question, or reads the files itself; nothing is
   saved and no word you search for is written anywhere. **Changing a zip** (1.11) builds the new zip in `%TEMP%\HallowFiles\stage`
   (removed straight after) and keeps the old one in the Recycle Bin; the Undo record lives in memory only.
@@ -688,7 +718,7 @@ tests this is only ever exercised against a fake registry.
 - `.\build.ps1` builds `HallowFiles.exe` with Windows' own .NET Framework 4.8 `csc.exe` (C# 5, WPF built in code, `Theme.xaml`
   loaded at run time). `.\build.ps1 -Tests` also builds `tests\FilesTests.exe`; when `..\HallowFind\src\FileIndex.cs` exists,
   Hallow Find's own index writer is compiled into the tests (`FIND_WRITER`) so the reader is tested against the real format.
-- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 970 checks (1.11: `tests\FilesTests111.cs` - content queries, encodings and skips, the grep on a made-up tree and stopping it, a fake Windows Search index plus one harmless read-only question to the real one, zip rewrites, swaps with the old zip going to a fake Recycle Bin and every failure path leaving the zip unchanged, Undo, the window's Delete / rename / New folder / add / drops, the compact menu's items and drawing. 1.7: `tests\FilesTests17.cs` - Extract to... from a zip made in the
+- `tests\FilesTests.exe` (or `--quick` for 20,000 files): 1124 checks (1.12: `tests\FilesTests112.cs`, `tests\FilesTests112s.cs`. 1.11: `tests\FilesTests111.cs` - content queries, encodings and skips, the grep on a made-up tree and stopping it, a fake Windows Search index plus one harmless read-only question to the real one, zip rewrites, swaps with the old zip going to a fake Recycle Bin and every failure path leaving the zip unchanged, Undo, the window's Delete / rename / New folder / add / drops, the compact menu's items and drawing. 1.7: `tests\FilesTests17.cs` - Extract to... from a zip made in the
   test folder (the selection, a whole subfolder, everything, a selected zip; a cancelled picker, a folder inside a zip and a missing
   folder refused; the zip byte-for-byte unchanged); tag names (both names work in `tag:`, tags.json untouched, clashes refused, saved),
   the Tags column, sorting and filtering by tag, the sidebar and palette; the compare filters; Mirror both ways on made-up folders -
@@ -742,6 +772,8 @@ tests this is only ever exercised against a fake registry.
 - `HallowFiles.exe --snap <folder> --only v111` (1.11): the short right-click menu over the window (a file, the background, an entry
   of a zip), a zip you can change with its bar, search-inside-files results and a hit's tooltip, and Settings > General - dark /
   light, normal / narrow (640 px). `tests\FilesTests.exe --only v111` runs just the 1.11 tests (`tests\FilesTests111.cs`).
+- `HallowFiles.exe --snap <folder> --only v112` (1.12): a locked archive, the password dialog, the preview's note, and the two-way sync
+  window with its summary. `tests\FilesTests.exe --only v112` runs just the 1.12 tests (`HALLOW_TEST_7Z` = a 7z.exe to test with).
 - `HallowFiles.exe --cmd <line>`: talks to the running copy (`ping`, `status`, `open [home|downloads|settings|<folder>]`,
   `tab <folder>`, `menu`, `invoke <id>`, `quit`).
 - Icons: `tools\gen-icons.ps1` copies Font Awesome path data from the sibling repos' `Icons.g.cs`; `tools\make-icon.ps1` draws

@@ -106,10 +106,18 @@ namespace HallowFiles
                 // inside an archive or on a phone: preview a temp copy (small files only; media up to 128 MB)
                 var where = e.DevObject != null ? "on the device" : "inside the archive";
                 if (e.Size > (MediaPreview.IsMedia(e.Ext) ? 128L : 32L) * 1024 * 1024) { body.Content = Note("Too big to preview " + where + " - open it to see it."); return; }
-                Async(gen, () => ZipBrowse.ToTemp(e), r => { var p = r as string; if (p != null) LoadByType(e, p, gen); else body.Content = Note("Couldn't read it " + where + "."); });
+                Async(gen, () => { try { return ZipBrowse.ToTemp(e); } catch (PasswordNeededException x) { return x; } }, r => { var p = r as string; var pw = r as PasswordNeededException; if (pw != null) ShowLocked(e, pw); else if (p != null) LoadByType(e, p, gen); else body.Content = Note("Couldn't read it " + where + "."); });
                 return;
             }
             LoadByType(e, e.FullPath, gen);
+        }
+        // 1.12: a file with a password: a quiet note and a button (the preview never pops a dialog up by itself)
+        public void ShowLocked(FileEntry e, PasswordNeededException pw)
+        {
+            var sp = new StackPanel(); sp.Children.Add(Note(pw.Wrong ? "That password didn't open this file." : "This file is protected with a password."));
+            var b = Ui.Btn(pw.Wrong ? "Try again..." : "Enter password...", "Unlock it to preview it", () => { if (ArchivePassword.AskFor(Window.GetWindow(this), pw.Archive, pw.Wrong) && current == e) { current = null; Show(e); } });
+            b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(b);
+            body.Content = sp;
         }
         void LoadByType(FileEntry e, string path, int gen)
         {
@@ -196,11 +204,12 @@ namespace HallowFiles
             if (!SevenZip.Available) { body.Content = Note("Install 7-Zip (7-zip.org) and Hallow Files shows what's inside ." + System.IO.Path.GetExtension(path).TrimStart('.') + " files and opens them like folders (read only). Until then it opens with its own app."); return; }
             Async(gen, () =>
             {
-                var l = SevenZip.List(path);
+                List<ArcEntry> l; try { l = SevenZip.List(path); } catch (PasswordNeededException) { return "locked"; }
                 return new object[] { l.Count, l.Sum(x => x.Size), string.Join("\n", l.Select(x => x.Path).Take(400)) + (l.Count > 400 ? "\n..." : "") };
             }, r =>
             {
-                var a = r as object[]; if (a == null) { body.Content = Note("Couldn't read this archive (damaged, or protected with a password)."); return; }
+                if (r is string) { body.Content = Note("This archive is protected with a password. Open it to type the password and see what's inside."); return; }   // 1.12
+                var a = r as object[]; if (a == null) { body.Content = Note("Couldn't read this archive (it may be damaged)."); return; }
                 Fact("Entries", ((int)a[0]).ToString("N0")); Fact("Unpacked", Fmt.Size((long)a[1]));
                 body.Content = new TextBox { Style = Ui.St("Code"), Text = (string)a[2] };
             });

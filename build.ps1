@@ -13,7 +13,8 @@
 #                        every column and Keep folders on top choice, a 12,000-item temp folder, Hallow Torrents badges on a FAKE Torrents
 #                        pipe - never the real one; 1.9: release-name parsing and "On Gloam" badges against a FAKE Jellyfin on 127.0.0.1 (1.9.1) -
 #                        never the real Gloam server, never a real API key; 1.11: search inside files on a made-up tree and a FAKE
-#                        Windows Search index, zip changes swapped in with the old zip going to a FAKE Recycle Bin, the compact menu).
+#                        Windows Search index, zip changes swapped in with the old zip going to a FAKE Recycle Bin, the compact menu;
+#                        1.12: archive passwords on a FAKE 7-Zip (and a real one where there is one), two-way sync on temp folders with a FAKE bin).
 #                        Every file the tests
 #                        touch is inside a generated temp folder.
 param([switch]$Tests)
@@ -22,7 +23,7 @@ $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $wpf = "$fw\WPF"
 $src = Join-Path $PSScriptRoot 'src'
 $out = Join-Path $PSScriptRoot 'HallowFiles.exe'
-$refs = "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll",
+$refs = "$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$wpf\UIAutomationProvider.dll", "$wpf\UIAutomationTypes.dll", "$fw\System.Xaml.dll",
     "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll", "$fw\System.Runtime.Serialization.dll", "$fw\System.Core.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll",
     "$fw\System.Web.Extensions.dll", "$fw\System.Security.dll",   # 1.9: System.Security = DPAPI for the Gloam API key
     "$fw\System.Data.dll", "$fw\System.Xml.dll"   # 1.11: OLE DB (Windows Search's SystemIndex, read only) for searches inside files

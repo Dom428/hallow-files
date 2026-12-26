@@ -79,6 +79,7 @@ namespace HallowFiles
         public static string Check(string zip, IList<ArcEntry> entries, ZipChange ch)
         {
             if (!ZipPath.IsZipKind(zip)) return "Only .zip files can be changed - " + Path.GetExtension(zip) + " archives are read only.";
+            if (entries.Any(e => e.Encrypted)) return "This zip has files protected with a password - Hallow Files can open them, but not change the zip.";   // 1.12
             var pre = Prefix(ch.Inner);
             if (pre.Length > 0 && !ZipPath.SafeName(pre)) return "That folder of the zip has a name Windows can't use.";
             var have = Children(entries, ch.Inner);

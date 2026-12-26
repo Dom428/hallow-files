@@ -290,7 +290,7 @@ namespace HallowFiles
             // 1.7: quiet filter pills instead of the "Only differences" switch
             foreach (var f in FolderCompare.Filters)
             {
-                var key = f; var b = new ToggleButton { Style = Ui.St("Pill"), Content = FolderCompare.FilterLabel(f), Margin = new Thickness(0, 0, 6, 4), Tag = f };
+                var key = f; var b = new SwitchToggle { Style = Ui.St("Pill"), Content = FolderCompare.FilterLabel(f), Margin = new Thickness(0, 0, 6, 4), Tag = f };
                 b.Click += (s, e) => SetFilter(key);
                 chips.Children.Add(b);
             }
@@ -303,6 +303,7 @@ namespace HallowFiles
             undo = Ui.Ghost("rotate-left", "Undo mirror", "Send the copies to the Recycle Bin and restore what the mirror recycled", () => UndoMirror()); undo.Visibility = Visibility.Collapsed; acts.Children.Add(undo);
             mirror = Ui.Ghost("clone", "Mirror...", "Make one side the same as the other - extras and replaced files go to the Recycle Bin, with Undo", () => MirrorMenu());
             acts.Children.Add(mirror);
+            acts.Children.Add(Ui.Ghost("arrows-rotate", "Sync both ways...", "Bring both sides up to date: newer files go either way, clashes are yours to decide - a list first, nothing changes yet", () => { if (MirrorBusy) return; SyncWindow.Open(c, Left, Right, null, Owner); Close(); }));   // 1.12
             toLeft = new Button { Style = Ui.St("Btn"), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(8, 0, 0, 0) }; toLeft.Click += (s, e) => CopyNewer(false);
             toRight = new Button { Style = Ui.St("Accent"), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(8, 0, 0, 0) }; toRight.Click += (s, e) => CopyNewer(true);
             acts.Children.Add(toLeft); acts.Children.Add(toRight);

@@ -147,7 +147,7 @@ namespace HallowFiles
             DockPanel.SetDock(leftSp, Dock.Left); bar.Children.Add(leftSp);
 
             var rightSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
-            previewBtn = new ToggleButton { Style = Ui.St("FlatToggle"), ToolTip = "Preview pane (Alt+P)", Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make("eye", 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
+            previewBtn = new SwitchToggle { Style = Ui.St("FlatToggle"), ToolTip = "Preview pane (Alt+P)", Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make("eye", 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
             previewBtn.Click += (s, e) => TogglePreview();
             var more = b("ellipsis", "More - undo, bulk rename, compress, compare, duplicates, tidy up, the command palette (Ctrl+K)", null); more.Click += (s, e) => MoreMenu(more);
             foreach (var x in new UIElement[] { previewBtn, more, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
@@ -228,6 +228,7 @@ namespace HallowFiles
             m.Items.Add(Item("Compress to .zip", "file-zipper", false, null, true, CompressSelected));
             m.Items.Add(new Separator());
             m.Items.Add(Item("Compare the two folders", "arrow-right-arrow-left", false, null, Dual, () => CompareFolders()));
+            m.Items.Add(Item("Two-way sync...", "arrows-rotate", false, null, true, () => OpenSync(null)));   // 1.12
             m.Items.Add(Item("Find duplicate files...", "clone", false, null, true, () => FindDuplicates()));
             m.Items.Add(Item("Tidy up...", "broom", false, null, true, () => OpenTidy(null, null)));   // 1.6
             m.Items.Add(new Separator());
@@ -326,6 +327,7 @@ namespace HallowFiles
                 if (kind == "mtp") { c.OpenFromDevice(e, this); continue; }
                 if (kind == "zip" && ZipPath.IsArchiveName(e.Name) && c.S.OpenZipsInside) { OpenNestedArchive(p, e); continue; }
                 if (kind == "zip") { c.OpenFromZip(e, this); continue; }
+                if (SevenZip.IsTarball(e.Name) && ZipPath.IsArchiveName(e.Name) && c.S.OpenZipsInside && !e.Virtual) { OpenTarball(p, e.FullPath, newTab || items.Count > 1, items.Count == 1); continue; }   // 1.12
                 if (ZipPath.IsArchiveName(e.Name) && c.S.OpenZipsInside && !e.Virtual) { if (newTab || items.Count > 1) p.NewTab(e.FullPath, items.Count == 1); else p.Navigate(e.FullPath); continue; }
                 if (SevenZip.IsArchiveName(e.Name) && !SevenZip.Available && !e.Virtual) c.Flash("file-zipper", "Hallow Files can browse ." + e.Ext.TrimStart('.') + " files like folders when 7-Zip is installed - opening it with its own app.", 4);
                 if (e.Ext == ".lnk") { var t = Places.LinkTarget(e.FullPath); if (t != null && Directory.Exists(t)) { if (newTab) p.NewTab(t, true); else p.Navigate(t); continue; } }
@@ -388,8 +390,9 @@ namespace HallowFiles
                 string zip, inner; if (!ZipPath.Split(ActivePane.CurrentFolder, out zip, out inner)) return;
                 try
                 {
-                    var dir = TempArea.New("open");
-                    var made = ZipBrowse.Extract(zip, sel.Select(e => e.ZipEntry).ToList(), dir, System.Threading.CancellationToken.None, null);
+                    var names = sel.Select(e => e.ZipEntry).ToList(); string dir = null;
+                    var made = c.WithArchiveNow(this, () => { TempArea.Remove(dir); dir = TempArea.New("open"); return ZipBrowse.Extract(zip, names, dir, System.Threading.CancellationToken.None, null); });   // 1.12: may ask for the password
+                    if (made == null) { TempArea.Remove(dir); return; }
                     if (made.Count > 0) { FileClipboard.Set(made, false); c.Flash("copy", "Copied " + Fmt.Count(made.Count, "item") + " out of the zip - paste anywhere.", 2); }
                 }
                 catch (Exception e) { c.Flash("triangle-exclamation", "Couldn't copy out of the zip: " + e.Message, 4); }
@@ -544,7 +547,7 @@ namespace HallowFiles
             if (sel.Count == 1 && !sel[0].IsDir && ZipPath.IsArchiveName(sel[0].Name))
             {
                 var z = sel[0].FullPath;
-                extra.Add(new MenuAction("Extract all (to a new folder)", () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, Path.GetFileNameWithoutExtension(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
+                extra.Add(new MenuAction("Extract all (to a new folder)", () => c.ExtractZip(z, null, itemFolder, UniqueName(itemFolder, SevenZip.BareName(z)), Hwnd, r => SelectAfter(p, itemFolder, r))));
                 extra.Add(new MenuAction("Extract here", () => c.ExtractZip(z, null, itemFolder, null, Hwnd, r => SelectAfter(p, itemFolder, r))));
                 extra.Add(new MenuAction("Extract to...", () => ExtractTo(p, null)));   // 1.7
                 extra.Add(new MenuAction(c.S.OpenZipsInside ? "Open with its own app" : "Browse inside (read only)", () => { if (c.S.OpenZipsInside) c.ShellOpen(z, this); else p.Navigate(z); }));
@@ -664,9 +667,9 @@ namespace HallowFiles
         public void ExtractAll(Pane p, bool here)
         {
             var zip = ZipOf(p); if (zip == null) return;
+            zip = SevenZip.OriginOf(zip) ?? zip;   // 1.12: a .tar.gz opened in one step: next to the file itself, not its temp copy
             var dest = Path.GetDirectoryName(zip);
-            var bare = Path.GetFileNameWithoutExtension(zip); if (bare.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) bare = bare.Substring(0, bare.Length - 4);
-            var sub = here ? null : UniqueName(dest, bare);
+            var sub = here ? null : UniqueName(dest, SevenZip.BareName(zip));
             c.ExtractZip(zip, null, dest, sub, Hwnd, r => { if (r.Ok) c.Flash("box-open", "Extracted to " + (sub ?? Places.Pretty(dest)) + ".", 3); });
         }
         // 1.7: "Extract to...": inside an archive the selection (or everything when nothing is selected), else the selected archive -
@@ -681,7 +684,7 @@ namespace HallowFiles
             {
                 if (PickFolderHook != null) dest = PickFolderHook();
                 else if (!Paths.TestMode && !Snap.On)
-                    using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Extract " + (entries == null ? "everything in " + Path.GetFileName(zip) : Fmt.Count(entries.Count, "item") + " from " + Path.GetFileName(zip)) + " to:", ShowNewFolderButton = true, SelectedPath = Path.GetDirectoryName(zip) ?? "" })
+                    using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Extract " + (entries == null ? "everything in " + Path.GetFileName(zip) : Fmt.Count(entries.Count, "item") + " from " + Path.GetFileName(zip)) + " to:", ShowNewFolderButton = true, SelectedPath = Path.GetDirectoryName(SevenZip.OriginOf(zip) ?? zip) ?? "" })
                         if (fb.ShowDialog() == System.Windows.Forms.DialogResult.OK) dest = fb.SelectedPath;
                 if (dest == null) return null;
             }
@@ -807,12 +810,21 @@ namespace HallowFiles
         // a .tar inside a .gz (or any archive inside an archive): its temp copy opens as a folder
         void OpenNestedArchive(Pane p, FileEntry e)
         {
-            var job = e.Size; var pane = p;
-            new System.Threading.Thread(() =>
+            var pane = p;
+            c.WithArchive(ZipPath.ArchiveOf(e.Folder) ?? e.Folder, this, () => ZipBrowse.ToTemp(e), (t, err) => { if (t != null) pane.Navigate(t); else if (err != null) c.Flash("triangle-exclamation", "Couldn't take it out of the archive: " + err, 4); });
+        }
+        // 1.12: a .tar.gz / .tgz straight to what's in the .tar (its temp copy opens as a folder). Only when that's small enough - else, or
+        // when there's something else inside, it opens as before: showing the .tar first
+        public const long TarballMax = 512L * 1024 * 1024;
+        void OpenTarball(Pane p, string file, bool newTab, bool front)
+        {
+            var dir = TempArea.New("open");
+            c.WithArchive(file, this, () => SevenZip.InnerTar(file, dir, TarballMax, System.Threading.CancellationToken.None) ?? "", (tar, err) =>
             {
-                string t = null, err = null; try { t = ZipBrowse.ToTemp(e); } catch (Exception x) { err = x.Message; }
-                Dispatcher.BeginInvoke(new Action(() => { if (t != null) pane.Navigate(t); else c.Flash("triangle-exclamation", "Couldn't take it out of the archive" + (err != null ? ": " + err : "."), 4); }));
-            }) { IsBackground = true, Name = "nested archive" }.Start();
+                if (string.IsNullOrEmpty(tar)) TempArea.Remove(dir);
+                var to = string.IsNullOrEmpty(tar) ? file : tar;
+                if (newTab) p.NewTab(to, front); else p.Navigate(to);
+            });
         }
         // copy the selection (nothing selected = everything here) off the device: to the other pane, or a folder you choose
         public void CopyFromDeviceTo(Pane p, Pane target)
@@ -906,6 +918,8 @@ namespace HallowFiles
             act("Short right-click menu first", null, "list", "compact context menu", () => { c.S.CompactMenu = !c.S.CompactMenu; c.S.Save(); c.Flash("list", c.S.CompactMenu ? "Right-click shows Hallow's short menu first (Show more options = Windows' full menu)." : "Right-click shows Windows' full menu.", 3); });   // 1.11
             act("Calculate folder size", null, "calculator", null, () => { var sel = ActivePane.Selected.Where(e => e.IsDir && !e.Virtual).ToList(); if (sel.Count > 0) foreach (var e in sel) c.CalculateSize(e, null); else if (ActivePane.InRealFolder) c.CalculateSize(null, ActivePane.CurrentFolder); });
             act("Compare the two folders", null, "arrow-right-arrow-left", "dual pane", () => CompareFolders());
+            act("Two-way sync", null, "arrows-rotate", "dual pane or a saved pair", () => OpenSync(null));   // 1.12
+            foreach (var sp in SyncPairs.Load().Items) { var pr = sp; act("Sync: " + pr.Name, null, "arrows-rotate", Places.Pretty(pr.Left) + " and " + Places.Pretty(pr.Right), () => OpenSync(pr)); }
             act("Find duplicate files", null, "clone", "this folder or a drive", () => FindDuplicates());
             // 1.6: Tidy up
             act("Tidy up this folder", null, "broom", "sort loose files, clear junk - only suggestions until you Apply", () => OpenTidy(null, null));

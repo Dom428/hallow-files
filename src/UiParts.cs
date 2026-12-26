@@ -44,6 +44,12 @@ namespace HallowFiles
                 armed = false; collapse = false;
                 var items = p.Selected; if (items.Count == 0) return;
                 if (p.Kind == "recycle") return;
+                // 1.12: a file with a password that hasn't been given: ask (the drag has to start again - the mouse button is up by then)
+                if (p.Kind == "zip")
+                {
+                    try { ArchivePassword.CheckNeeded(items); }
+                    catch (PasswordNeededException x) { if (ArchivePassword.AskFor(Window.GetWindow(p), x.Archive, x.Wrong)) Controller.Current.Flash("lock-open", "Now drag it again.", 3); return; }
+                }
                 if (p.Kind == "zip" || p.Kind == "mtp") { var tmp = items.Where(x => !x.IsDir && x.Size < 256L * 1024 * 1024).Select(x => { try { return ZipBrowse.ToTemp(x); } catch { return null; } }).Where(x => x != null).ToList(); if (tmp.Count > 0) Out(list, tmp); return; }
                 Out(list, items.Select(x => x.FullPath).ToList());
             };

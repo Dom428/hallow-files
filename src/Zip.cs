@@ -158,7 +158,7 @@ namespace HallowFiles
                 {
                     long ft = 0; try { ft = e.LastWriteTime.UtcDateTime.ToFileTimeUtc(); } catch { }
                     var n = e.FullName.Replace('\\', '/');
-                    l.Add(new ArcEntry { Path = n, IsDir = n.EndsWith("/"), Size = e.Length, Modified = ft });
+                    l.Add(new ArcEntry { Path = n, IsDir = n.EndsWith("/"), Size = e.Length, Modified = ft, Encrypted = ArchivePassword.Locked(e) });
                 }
             return l;
         }
@@ -173,6 +173,14 @@ namespace HallowFiles
             using (var z = ZipFile.OpenRead(zip))
             {
                 var all = z.Entries.ToList();
+                // 1.12: files with a password: .NET can't read them (it would write scrambled bytes) - 7-Zip unpacks those
+                if (all.Any(e => ArchivePassword.Locked(e) && entries.Any(w0 => { var w1 = w0.Replace('\\', '/'); var n1 = e.FullName.Replace('\\', '/'); return w1.EndsWith("/") ? n1.StartsWith(w1, StringComparison.OrdinalIgnoreCase) : string.Equals(n1, w1, StringComparison.OrdinalIgnoreCase); })))
+                {
+                    if (!SevenZip.Available) throw new IOException("It's protected with a password. Hallow Files unlocks those with 7-Zip (7-zip.org), which isn't installed.");
+                    var got = SevenZip.Extract(zip, entries, dest, stop, bytes);
+                    if (got.Count == 0 && !stop.IsCancellationRequested) throw new IOException("7-Zip couldn't take those files out of it.");
+                    return got;
+                }
                 foreach (var want in entries)
                 {
                     if (stop.IsCancellationRequested) break;
@@ -222,8 +230,8 @@ namespace HallowFiles
             if (e != null && e.DevObject != null) return MtpBrowse.ToTemp(e);   // 1.3: a file on a phone
             string zip, inner; if (e == null || e.ZipEntry == null || !ZipPath.Split(e.Folder, out zip, out inner)) return null;
             var dir = TempArea.New("open");
-            var made = Extract(zip, new[] { e.ZipEntry }, dir, CancellationToken.None, null);
-            return made.FirstOrDefault();
+            try { return Extract(zip, new[] { e.ZipEntry }, dir, CancellationToken.None, null).FirstOrDefault(); }
+            catch { TempArea.Remove(dir); throw; }   // 1.12: a password that's still needed leaves no empty folder behind
         }
 
         // builds a new zip at zipOut from files and folders (read only on the sources; junctions / links are not followed)

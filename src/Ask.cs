@@ -23,8 +23,10 @@ namespace HallowFiles
         public readonly bool Danger;
         public bool Result;                    // true = the verb was chosen
         public readonly FrameworkElement Card;
+        public readonly FrameworkElement Field; // 1.12: something to fill in (the password box): it has the focus first and Enter in it presses the verb
         readonly Border verbRing, cancelRing;
         readonly Border dim;
+        readonly StackPanel body;
 
         // a question: true only when the verb is chosen (Esc, the close box and the cancel button are all false)
         public static bool Confirm(Window owner, string heading, string text, string verb, string cancel, bool danger)
@@ -35,7 +37,7 @@ namespace HallowFiles
         public static void Tell(Window owner, string heading, string text) { Tell(owner, heading, text, "Close"); }
         public static void Tell(Window owner, string heading, string text, string close) { Show(new Ask(heading, text, close, null, false), owner); }
 
-        static bool Show(Ask a, Window owner)
+        internal static bool Show(Ask a, Window owner)
         {
             if (Answer != null) return Answer(a);
             a.Place(owner);
@@ -43,14 +45,17 @@ namespace HallowFiles
             return a.Result;
         }
 
-        public Ask(string heading, string text, string verb, string cancel, bool danger)
+        public Ask(string heading, string text, string verb, string cancel, bool danger) : this(heading, text, verb, cancel, danger, null) { }
+        public Ask(string heading, string text, string verb, string cancel, bool danger, FrameworkElement field)
         {
+            Field = field;
             Heading = heading; Text = text; Danger = danger;
             Title = heading; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; FontFamily = new FontFamily("Segoe UI"); FontSize = 12.5; Foreground = Ui.Res("Text");
-            var sp = new StackPanel();
+            var sp = body = new StackPanel();
             if (!string.IsNullOrEmpty(heading)) sp.Children.Add(new TextBlock { Text = heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Text"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             sp.Children.Add(new TextBlock { Text = text ?? "", FontSize = 12.5, Foreground = Ui.Res("Text"), TextWrapping = TextWrapping.Wrap, LineHeight = 18 });
+            if (field != null) { field.MinWidth = 300; sp.Children.Add(field); }
             var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
             Verb = new Button { Content = verb, Style = Ui.St(cancel == null ? "Btn" : "Accent"), MinWidth = 88 };
             if (danger) { Verb.Background = Brush(Look.IsLight ? "#C2333F" : "#C8414B"); Verb.BorderBrush = Verb.Background; Verb.Foreground = Brushes.White; }
@@ -75,8 +80,10 @@ namespace HallowFiles
             var g = new Grid(); g.Children.Add(dim); g.Children.Add(Card);
             Content = g;
             PreviewKeyDown += (s, e) => { if (Press(e.Key)) e.Handled = true; };
-            Loaded += (s, e) => Safe.Focus();
+            Loaded += (s, e) => { if (Field != null) Field.Focus(); else Safe.Focus(); };
         }
+        // 1.12: a small line under the field
+        public void AddNote(string text) { var n = Ui.Small(text); n.Margin = new Thickness(0, 8, 0, 0); body.Children.Insert(body.Children.Count - 1, n); }
 
         // the button that has the focus first: the safe one (cancel), or the only one
         public Button Safe { get { return Cancel ?? Verb; } }
@@ -92,6 +99,7 @@ namespace HallowFiles
             if (k == Key.Enter || k == Key.Return)
             {
                 var f = Keyboard.FocusedElement;
+                if (Field != null && Field.IsKeyboardFocusWithin) { if (Verb.IsEnabled) Done(true); return true; }   // 1.12: Enter in the field = the verb (nothing typed yet = stay)
                 Done(f == Verb ? Cancel != null : false);
                 return true;
             }

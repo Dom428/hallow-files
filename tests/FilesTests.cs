@@ -35,6 +35,7 @@ namespace HallowFiles.Tests
         [STAThread]
         public static int Main(string[] args)
         {
+            if (Environment.GetEnvironmentVariable("HALLOW_FAKE_7Z_LOG") != null) return Fake7z(args);   // 1.12: started by the tests as a stand-in 7z.exe
             if (args.Contains("--quick")) BigCount = 20000;
             if (args.Length == 2 && args[0] == "--bench") return Bench(args[1]);
             if (args.Contains("--probe-mtp")) return ProbeMtp();
@@ -45,6 +46,13 @@ namespace HallowFiles.Tests
             Directory.CreateDirectory(Dir);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Program.LoadTheme(app);
+            // "--only v112": just the 1.12 tests
+            if (args.Contains("--only") && args.Contains("v112"))
+            {
+                try { Ok(Paths.TestMode && Paths.Dir == Dir, "test mode is on (data in the temp folder)"); New112(); }
+                catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
+                Family.Stopping = true; Cleanup(); foreach (var r in report) Console.WriteLine(r); Console.WriteLine(pass + " passed, " + fail + " failed"); return fail == 0 ? 0 : 1;
+            }
             // "--only v111": just the 1.11 tests
             if (args.Contains("--only") && args.Contains("v111"))
             {
@@ -93,6 +101,7 @@ namespace HallowFiles.Tests
                 New181();  // tests\FilesTests181.cs (1.8.1: Hallow's own dialog instead of Windows' MessageBox)
                 New19();   // tests\FilesTests19.cs (1.9: release names and "On Gloam" badges against a FAKE Jellyfin on 127.0.0.1 - never the real Gloam)
                 New111();  // tests\FilesTests111.cs (1.11: search inside files, writable zips on a FAKE Recycle Bin, the compact right-click menu)
+                New112();  // tests\FilesTests112.cs, FilesTests112s.cs (1.12: password-protected archives on a FAKE 7z.exe, two-way sync in temp folders on a FAKE Recycle Bin)
                 PipeAndStatus();
             }
             catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

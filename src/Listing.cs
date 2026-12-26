@@ -344,6 +344,7 @@ namespace HallowFiles
         string filter = ""; Regex filterRx; string filterTag;
         public bool Loading { get; private set; }
         public string Error { get; private set; }
+        public bool NeedsPassword, PasswordWrong;         // 1.12: an archive whose names are encrypted: no password yet / the last one didn't work
         public double FirstBatchMs = -1, FullMs = -1;     // the last load (tests and the status line)
         public event Action Changed;                      // counts / loading state / error
         public event Action ViewReset;                    // the view was rebuilt (the window keeps its selection by name)
@@ -438,13 +439,13 @@ namespace HallowFiles
                 var kind = Kind; var bin = RecycleSource ?? RecycleBin.Default;
                 var vt = new Thread(() =>
                 {
-                    string err = null; List<FileEntry> got = null;
-                    try { got = kind == "zip" ? ZipBrowse.List(path) : bin.List(); } catch (Exception e) { err = e.Message; }
+                    string err = null; List<FileEntry> got = null; PasswordNeededException pw = null;
+                    try { got = kind == "zip" ? ZipBrowse.List(path) : bin.List(); } catch (PasswordNeededException e) { pw = e; err = e.Message; } catch (Exception e) { err = e.Message; }
                     if (got == null) got = new List<FileEntry>();
                     var dict = new Dictionary<string, FileEntry>(got.Count, StringComparer.OrdinalIgnoreCase); var unique = new List<FileEntry>(got.Count);
                     foreach (var e in got) { var key = kind == "recycle" ? e.Name + "\u0001" + e.Tag : e.Name; if (!dict.ContainsKey(key)) { dict[key] = e; unique.Add(e); } }
                     try { RankAll(unique, groups, created); unique.Sort(Sorter.For(sortKey, desc, foldersFirst, groups != null)); } catch { }
-                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { FirstBatchMs = clock.Elapsed.TotalMilliseconds; DoneSorted(unique, dict, sortKey, desc, foldersFirst, groups != null, err); } }), DispatcherPriority.Normal);
+                    ui.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { NeedsPassword = pw != null; PasswordWrong = pw != null && pw.Wrong; FirstBatchMs = clock.Elapsed.TotalMilliseconds; DoneSorted(unique, dict, sortKey, desc, foldersFirst, groups != null, err); } }), DispatcherPriority.Normal);
                 }) { IsBackground = true, Name = "list " + kind };
                 vt.SetApartmentState(ApartmentState.STA); vt.Start();
                 return;

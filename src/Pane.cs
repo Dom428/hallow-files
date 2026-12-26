@@ -641,7 +641,7 @@ namespace HallowFiles
             if (Tabs.Count <= 1) { if (w.Dual && w.Panes.Count > 1 && this == w.Panes[1]) { w.ToggleDual(); return; } NavigateTo(new Loc(null, null), true); return; }
             int i = Tabs.IndexOf(t);
             if (t.Model != null) t.Model.Dispose(); if (t.SizeJob != null) t.SizeJob.Cancel();
-            Tabs.Remove(t); tabStrip.Children.Remove(t.Header);
+            Tabs.Remove(t); tabStrip.Children.Remove(t.Header); c.ForgetPasswords();   // 1.12
             c.ClosedTabs.Push(t.State());
             if (Active == t) Select(Tabs[Math.Min(i, Tabs.Count - 1)]);
             w.SaveSessionSoon(); c.WriteStatus(false);
@@ -651,6 +651,7 @@ namespace HallowFiles
         // show the tab's place: Home, a folder (listed once, then kept current by its watcher) or a search
         void LoadTab(Tab t, bool show)
         {
+            c.ForgetPasswords();   // 1.12: of archives no tab shows any more
             if (t.Loc.IsHome)
             {
                 if (t.Model != null) { t.Model.Dispose(); t.Model = null; }
@@ -666,6 +667,8 @@ namespace HallowFiles
                 if (m.Kind == "recycle") m.Extra = e => tt.BinFilter.Passes(e);
                 m.Changed += () => { if (Active == tt) { UpdateStatus(); CheckPending(); if (binBar != null && m.Kind == "recycle") binBar.Update(); if (m.Kind == "fs" && !m.Loading) RefreshTidyBar(); } };
                 m.ViewReset += () => { if (Active == tt) CheckPending(); };
+                bool askedPw = false;   // 1.12: an archive with encrypted names asks for its password once it says so
+                m.Changed += () => { if (!m.Loading && m.NeedsPassword && !askedPw && tt.Model == m) { askedPw = true; if (Active == tt) ShowBanner(tt); if (Active == tt && (w.IsActive || Ask.Answer != null)) Dispatcher.BeginInvoke(new Action(() => { if (Active == tt && tt.Model == m) UnlockHere(); })); } };
                 bool askedTorrents = false;   // 1.8: Hallow Torrents is asked once the folder is listed (then every few seconds only if it has torrent items)
                 m.Changed += () => { if (!m.Loading && !askedTorrents && m.Kind == "fs") { askedTorrents = true; if (c.Torrents != null) c.Torrents.Kick(); if (c.Gloam != null) c.Gloam.Kick(); } };   // 1.9: Gloam too, once listed (never while listing)
                 m.ViewReset += () => { if (!m.Loading && m.Kind == "fs" && c.Gloam != null) c.Gloam.KickSoon(); };   // 1.10: a re-listed folder (refresh, Files restarting a tab) is badged again
@@ -732,8 +735,15 @@ namespace HallowFiles
             if (msg == null) { tidyMsg = null; if (banner.Child is TidyBar) { banner.Child = null; banner.Visibility = Visibility.Collapsed; } return; }
             ShowTidyBar(t);
         }
+        // 1.12: asks for the password of the archive this tab is in, then lists it again (which asks again if it was wrong)
+        public void UnlockHere()
+        {
+            var t = Active; if (t == null || t.Model == null || !t.Model.NeedsPassword) return;
+            var arc = ZipPath.ArchiveOf(t.Loc.Path); if (arc == null) return;
+            if (ArchivePassword.AskFor(w, arc, t.Model.PasswordWrong)) { if (Active == t) Refresh(); }
+        }
         // the bar above the list in a zip (read only, Extract all) and in the Recycle Bin (Restore, Empty)
-        void ShowBanner(Tab t)
+        internal void ShowBanner(Tab t)
         {
             var kind = t == null ? "home" : t.Kind;
             binBar = null;
@@ -751,7 +761,12 @@ namespace HallowFiles
                 var ext = arc == null ? ".zip" : System.IO.Path.GetExtension(arc).ToLowerInvariant();
                 icn = "file-zipper"; bool own = ext == ".zip" && w.ZipWritable(arc) == null;
                 msg = ext == ".zip" ? (own ? "Inside a zip - paste, drop, rename or delete here (the old zip goes to the Recycle Bin; Ctrl+Z undoes)." : "Inside a zip - read only here (" + w.ZipWritable(arc) + "). Open, preview or copy files out.") : "Inside a " + ext.TrimStart('.') + " archive - read only. Open, preview or copy files out.";
-                if (own) btns.Children.Add(btn("file-circle-plus", "Add files...", "Pick files to put into this folder of the zip", () => w.AddToZipPick(this)));   // 1.11
+                if (t.Model != null && t.Model.NeedsPassword)   // 1.12
+                {
+                    icn = "lock"; msg = "This archive is locked - its password shows what's inside.";
+                    btns.Children.Add(btn("lock-open", "Enter password...", "Type the password to see and unpack what's inside", () => UnlockHere()));
+                }
+                else if (own) btns.Children.Add(btn("file-circle-plus", "Add files...", "Pick files to put into this folder of the zip", () => w.AddToZipPick(this)));   // 1.11
                 btns.Children.Add(btn("folder-open", "Extract to...", "Unpack the selection (or everything) into a folder you choose", () => w.ExtractTo(this, null)));   // 1.7
                 btns.Children.Add(btn("box-open", "Extract all", "Unpack everything into a new folder next to the archive", () => w.ExtractAll(this, false)));
             }
@@ -812,6 +827,7 @@ namespace HallowFiles
             if (Active == null) return;
             if (Active.Loc.Query != null) { NavigateTo(new Loc(Active.Loc.Path, null), true); return; }
             var p = Active.Loc.Path; if (p == null) return;
+            var tarFrom = SevenZip.OriginOf(p); if (tarFrom != null) p = tarFrom;   // 1.12: up from a .tar.gz opened in one step = the folder it's in
             var parent = ParentOf(p);
             NavigateTo(new Loc(parent, null), true);
         }
@@ -855,7 +871,8 @@ namespace HallowFiles
             }
             if (Active.SizeJob != null && Active.SizeJob.Running) s += "   working out folder sizes " + Active.SizeJob.Done + " / " + Active.SizeJob.Total;
             status.Text = s;
-            if (m.Error != null) overlay.Text = "Hallow Files can't open this folder:\n" + m.Error;
+            if (m.NeedsPassword) overlay.Text = m.PasswordWrong ? "That password didn't open this archive." : "This archive is protected with a password.";   // 1.12
+            else if (m.Error != null) overlay.Text = "Hallow Files can't open this folder:\n" + m.Error;
             else if (!m.Loading && m.View.Count == 0) overlay.Text = m.IsSearch ? "Nothing found for \"" + m.Query + "\"." : m.Kind == "recycle" && (m.Filter.Length > 0 || Active.BinFilter.Active) ? "Nothing in the Recycle Bin matches these filters." : m.Filter.Length > 0 ? "Nothing here matches \"" + m.Filter + "\"." : m.Kind == "recycle" ? "The Recycle Bin is empty." : "This folder is empty.";
             else overlay.Text = "";
         }
