@@ -5,7 +5,9 @@ HOW TO INSTALL
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
 
-NEW IN 1.13 - CLEAN UP AFTER A SYNC
+NEW IN 1.13 - DRAG A BOX TO SELECT, CLEAN UP AFTER A SYNC
+- Drag a box with the mouse to select files, then press Delete. Start on empty space or beside a file's name. Ctrl flips,
+  Shift adds, Esc puts it back.
 - A NAS or USB stick has no Recycle Bin, so syncs keep old copies there in .hallow-sync-old. The sync window now shows how much
   they take, with a button to delete the ones older than 90 or 30 days, or all of them. It asks first.
 

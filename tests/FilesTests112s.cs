@@ -45,7 +45,7 @@ namespace HallowFiles.Tests
         {
             try
             {
-                SyncFirst112(); SyncAgain112(); SyncClash112(); SyncSafety112(); SyncOdd112(); SyncCut112(); SyncUndo112(); SyncNas112(); SyncState112(); SyncWindow112(); SyncOld113();
+                SyncFirst112(); SyncAgain112(); SyncClash112(); SyncSafety112(); SyncOdd112(); SyncCut112(); SyncUndo112(); SyncNas112(); SyncState112(); SyncWindow112(); SyncOld113(); Box113();
             }
             finally { SyncDisk.FakeError = null; SyncDisk.FakeVolume = null; SyncDisk.CopyHook = null; }
         }

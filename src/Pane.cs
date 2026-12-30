@@ -222,6 +222,8 @@ namespace HallowFiles
         public bool IsActive { get { return isActive; } set { isActive = value; focusLine.Background = Brushes.Transparent; if (Active != null && Active.Header != null) UpdateHeader(Active); } }
 
         // ================================================================ the list
+        public BoxSelect Box;
+        public void SelectionDone() { UpdateStatus(); w.SelectionChanged(this); }
         void BuildList()
         {
             List.Style = Ui.St("List"); List.ItemContainerStyle = Ui.St("Row");
@@ -247,7 +249,8 @@ namespace HallowFiles
             List.AllowDrop = true;
             List.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler(HeaderClick));
             List.MouseDoubleClick += (s, e) => { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && e.ChangedButton == MouseButton.Left) { w.Open(this, new List<FileEntry> { it }, false); e.Handled = true; } };
-            List.SelectionChanged += (s, e) => { UpdateStatus(); w.SelectionChanged(this); };
+            Box = new BoxSelect(this, List);   // 1.13
+            List.SelectionChanged += (s, e) => { if (!Box.Quiet) SelectionDone(); };
             List.ContextMenuOpening += (s, e) => { e.Handled = true; if (InHeader(e.OriginalSource as DependencyObject)) ColumnMenu(); else ShowMenu(e.OriginalSource as DependencyObject); };
             List.PreviewMouseRightButtonDown += (s, e) =>
             {
@@ -261,7 +264,7 @@ namespace HallowFiles
                 else if (e.ChangedButton == MouseButton.XButton2) { GoForward(); e.Handled = true; }
                 else if (e.ChangedButton == MouseButton.Middle) { var it = ItemAt(e.OriginalSource as DependencyObject); if (it != null && it.IsDir && Kind != "recycle") { NewTab(it.FullPath, false); e.Handled = true; } }
             };
-            List.MouseLeftButtonDown += (s, e) => { if (ItemAt(e.OriginalSource as DependencyObject) == null) { List.SelectedItems.Clear(); List.Focus(); } };
+            List.MouseLeftButtonDown += (s, e) => { if (ItemAt(e.OriginalSource as DependencyObject) == null) { if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0) List.SelectedItems.Clear(); List.Focus(); } };
             List.SizeChanged += (s, e) => FitName();
             List.TextInput += ListTextInput;
             List.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(EditKey), true);

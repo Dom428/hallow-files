@@ -10,8 +10,11 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
-## What's new in 1.13 - clean up after a sync
+## What's new in 1.13 - drag a box to select, clean up after a sync
 
+- **Drag a box** with the mouse to select files, in both views: start on empty space or in the row beside a file's name, then press
+  Delete (or drag, copy, right-click). **Ctrl** flips what's inside, **Shift** adds to what's selected, **Esc** puts it back. At the
+  top or bottom edge the list scrolls along. Dragging the icon or the name still drags the file.
 - **Old copies**: a side without a Recycle Bin (a NAS, a USB stick) keeps what syncs replaced or deleted in `.hallow-sync-old`. The
   sync window now shows how much that is, with a button to delete copies older than 90 or 30 days, or all of them. It asks first and
   never happens by itself.

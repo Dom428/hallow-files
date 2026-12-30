@@ -21,11 +21,12 @@ namespace HallowFiles
         public static bool Dragging;   // a drag that started in Hallow Files
         public static void Attach(Pane p, ListView list)
         {
-            Point start = new Point(); FileEntry down = null; bool armed = false, collapse = false;
+            Point start = new Point(); FileEntry down = null; bool armed = false, collapse = false, box = false; List<FileEntry> was = null;
             list.PreviewMouseLeftButtonDown += (s, e) =>
             {
-                armed = false; collapse = false;
+                armed = false; collapse = false; box = false;
                 if (e.OriginalSource is TextBox || e.ClickCount > 1) return;
+                start = e.GetPosition(list); if (p.Box.CanStart(e.OriginalSource as DependencyObject, start)) { box = true; was = p.Selected; return; }   // 1.13: a box, once the mouse moves
                 down = p.ItemAt(e.OriginalSource as DependencyObject); if (down == null) return;
                 start = e.GetPosition(list); armed = true;
                 // pressing on a selected item keeps the whole selection (so it can be dragged); a click without a drag selects just it
@@ -34,10 +35,16 @@ namespace HallowFiles
             list.PreviewMouseLeftButtonUp += (s, e) =>
             {
                 if (collapse && down != null) { list.SelectedItems.Clear(); list.SelectedItem = down; }
-                armed = false; collapse = false;
+                armed = false; collapse = false; box = false;
             };
             list.PreviewMouseMove += (s, e) =>
             {
+                if (box)
+                {
+                    if (e.LeftButton != MouseButtonState.Pressed) { box = false; return; }
+                    var at = e.GetPosition(list); if (Math.Abs(at.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                    box = false; p.Box.Start(start, was, Keyboard.Modifiers); if (p.Box.Grab()) p.Box.Move(at); else p.Box.End(true); e.Handled = true; return;
+                }
                 if (!armed || e.LeftButton != MouseButtonState.Pressed) return;
                 var pos = e.GetPosition(list);
                 if (Math.Abs(pos.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
