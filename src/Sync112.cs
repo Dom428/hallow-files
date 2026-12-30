@@ -124,6 +124,13 @@ namespace HallowFiles
         public static string Move(string a, string b) { Guard(a); Guard(b); return MoveFileEx(Native.Long(a), Native.Long(b), 8 /* write through; never replaces, never copies to another drive */) ? null : Msg(Marshal.GetLastWin32Error()); }
         // only ever used on Hallow's own temporary copies
         public static void DeleteTemp(string p) { if (!IsTemp(LastName(p))) return; Guard(p); SetFileAttributes(Native.Long(p), Native.AttrNormal); DeleteFile(Native.Long(p)); }
+        // 1.13: an old copy a sync kept (SyncOld): only inside one of its own run folders
+        public static string DeleteOld(string p)
+        {
+            Guard(p); var parts = p.Split('\\'); int i = Array.FindIndex(parts, x => x.Equals(AsideName, StringComparison.OrdinalIgnoreCase));
+            if (i < 1 || i + 2 >= parts.Length || !SyncOld.IsRunName(parts[i + 1]) || parts.Contains("..")) return "not an old copy of a sync";
+            SetFileAttributes(Native.Long(p), Native.AttrNormal); return DeleteFile(Native.Long(p)) ? null : Msg(Marshal.GetLastWin32Error());
+        }
         public static Action<string> CopyHook;   // tests: called with the temporary file when its copy is done
         public static string Copy(string from, string tmp, CancellationToken stop, Action<long> bytes)
         {

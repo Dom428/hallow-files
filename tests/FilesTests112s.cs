@@ -45,7 +45,7 @@ namespace HallowFiles.Tests
         {
             try
             {
-                SyncFirst112(); SyncAgain112(); SyncClash112(); SyncSafety112(); SyncOdd112(); SyncCut112(); SyncUndo112(); SyncNas112(); SyncState112(); SyncWindow112();
+                SyncFirst112(); SyncAgain112(); SyncClash112(); SyncSafety112(); SyncOdd112(); SyncCut112(); SyncUndo112(); SyncNas112(); SyncState112(); SyncWindow112(); SyncOld113();
             }
             finally { SyncDisk.FakeError = null; SyncDisk.FakeVolume = null; SyncDisk.CopyHook = null; }
         }
@@ -241,6 +241,31 @@ namespace HallowFiles.Tests
             Ok(y.Same() && kept.SequenceEqual(new[] { "del=v1", "up=v1" }) && y.Trash.Refused.Count == 0, "1.12 sync NAS: replaced and deleted files are moved aside there, not deleted: " + string.Join(", ", kept));
             Ok(y.Plan().Items.Count == 0 && y.Plan().Off.Count == 0, "1.12 sync NAS: that folder isn't synced");
             var u = y.Undo(); Ok(y.Get('R', "up") == "v1" && y.Get('R', "del") == "v1" && u.Problems.Count == 0, "1.12 sync NAS: Undo brings them back: " + u.Text());
+        }
+
+        // ---------------- 1.13: deleting the old copies
+        static void SyncOld113()
+        {
+            var y = new Sy(); foreach (var k in new[] { "up", "del", @"sub\deep", "k1", "k2", "k3" }) y.Both(k, "v1"); y.Trash.Refuse = f => Tidy.Under(f, y.R) ? "no Recycle Bin" : null; y.Go(); y.Put('L', "up", "v2", 1); File.Delete(y.P('L', "del")); File.Delete(y.P('L', @"sub\deep")); y.Go();
+            var aside = Path.Combine(y.R, SyncDisk.AsideName); var roots = new[] { y.L, y.R }; var none = CancellationToken.None; var runs = SyncOld.Look(roots, none);
+            Ok(runs.Count == 1 && runs[0].Files == 3 && runs[0].Size == 6 && Math.Abs((DateTime.Now - runs[0].When).TotalMinutes) < 5, "1.13 old copies: the run is found, with its files and size");
+            var old = Path.Combine(aside, "2026-01-02 030405 abcd"); Directory.CreateDirectory(Path.Combine(old, "in")); File.WriteAllText(Path.Combine(old, @"in\ro.txt"), "read only"); File.SetAttributes(Path.Combine(old, @"in\ro.txt"), FileAttributes.ReadOnly);
+            var mine = Path.Combine(aside, "my own notes"); Directory.CreateDirectory(mine); File.WriteAllText(Path.Combine(mine, "n.txt"), "mine");
+            var outside = Sub("v113 outside"); File.WriteAllText(Path.Combine(outside, "private.txt"), "p"); var j = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + Path.Combine(old, "link") + "\" \"" + outside + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }); j.WaitForExit();
+            runs = SyncOld.Look(roots, none); var now = DateTime.Now;
+            Ok(runs.Count == 2 && runs[0].Files == 1 && SyncOld.Older(runs, 30, now).Count == 1 && SyncOld.Older(runs, 0, now).Count == 2, "1.13 old copies: by age; a folder that isn't a run and a junction aren't counted");
+            var said = SyncOld.Delete(SyncOld.Older(runs, 30, now), none);
+            Ok(!File.Exists(Path.Combine(old, @"in\ro.txt")) && File.Exists(Path.Combine(outside, "private.txt")) && File.Exists(Path.Combine(mine, "n.txt")) && SyncOld.Look(roots, none).Any(r => r.Files == 3) && said.StartsWith("Deleted 1 old copy"), "1.13 old copies: only the old run goes, also read-only files; never through a junction: " + said);
+            Directory.Delete(Path.Combine(old, "link")); Directory.Delete(old);
+            Ok(SyncDisk.DeleteOld(y.P('R', "up")) != null && SyncDisk.DeleteOld(Path.Combine(mine, "n.txt")) != null && SyncDisk.DeleteOld(Path.Combine(aside, "x.txt")) != null && y.Get('R', "up") == "v2", "1.13 old copies: nothing else can be deleted that way");
+            var c = new Controller(false, null) { Bin = y.Bin }; c.Trash = y.Trash; var keep = Ask.Answer; Ask seen = null; bool yes = false; var w = new SyncWindow(c, y.L, y.R, null, null) { Sync = true };
+            try
+            {
+                Ask.Answer = a => { seen = a; return yes; }; w.Start(); Ok(w.Old.Count == 1, "1.13 sync window: it knows the old copies"); w.OldAsk(); Ok(seen != null && seen.Danger && ((ComboBox)seen.Field).Items.Count == 1 && SyncOld.Look(roots, none).Count == 1, "1.13 sync window: asks first, only choices that would delete something; Cancel keeps them");
+                yes = true; w.OldAsk(); Ok(w.Old.Count == 0 && SyncOld.Look(roots, none).Count == 0 && File.Exists(Path.Combine(mine, "n.txt")) && y.Get('R', "up") == "v2" && y.Get('L', "up") == "v2", "1.13 sync window: yes = gone, the synced files stay");
+            }
+            finally { Ask.Answer = keep; w.Close(); }
+            var u = y.Undo(); Ok(y.Get('R', "up") == "v2" && u.Problems.Any(p => p.Contains("old copy was deleted")), "1.13 undo without the old copies: the new file stays: " + string.Join("; ", u.Problems));
         }
 
         static void SyncState112()

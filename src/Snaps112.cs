@@ -36,9 +36,10 @@ namespace HallowFiles
                     c.Trash = new FakeTrash(new FakeRecycleBin()) { Refuse = p => p.StartsWith(@"\\nas") ? "no Recycle Bin there" : null };
                     foreach (var kind in new[] { "list", "clashes", "many", "missing" })
                     {
-                        var s = new SyncWindow(c, null, null, pair, null) { Sync = true }; s.Done(FakeSync(kind, pair)); if (kind == "clashes") s.SetFilter("clash");
+                        var s = new SyncWindow(c, null, null, pair, null) { Sync = true }; if (kind == "list") s.Old = new List<SyncOldRun> { new SyncOldRun { Path = @"\\nas\home\hallow-files\.hallow-sync-old\a", When = new DateTime(2026, 8, 1), Files = 214, Size = 1610612736 }, new SyncOldRun { Path = @"\\nas\home\hallow-files\.hallow-sync-old\b", When = new DateTime(2026, 12, 20), Files = 12, Size = 48234496 } };   // 1.13
+                        s.Done(FakeSync(kind, pair)); if (kind == "clashes") s.SetFilter("clash");
                         Snap.Save(s, Path.Combine(od, "sync-" + kind + "-" + tag + ".png"), sw, sh);
-                        if (kind == "list") { var d = s.MakeConfirm(); Snap.Save(d, Path.Combine(od, "sync-summary-" + tag + ".png"), 540, 0); d.Close(); }
+                        if (kind == "list") { ComboBox cb; Dialog(w, s.MakeOldAsk(new DateTime(2026, 12, 29), out cb), Path.Combine(od, "sync-old-" + tag + ".png"), W, H); var d = s.MakeConfirm(); Snap.Save(d, Path.Combine(od, "sync-summary-" + tag + ".png"), 540, 0); d.Close(); }
                         s.Close();
                     }
                     var u = new SyncWindow(c, Docs, @"E:\Backup\hallow-files", null, null) { Sync = true }; u.Done(FakeSync("first", pair)); Snap.Save(u, Path.Combine(od, "sync-unsaved-" + tag + ".png"), sw, sh); u.Close();

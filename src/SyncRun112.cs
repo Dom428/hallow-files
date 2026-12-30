@@ -213,6 +213,8 @@ namespace HallowFiles
             // a copy that was changed since stays, and so does what it replaced
             var stays = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var c in log.Copied) { var f = SyncDisk.Stat(c.Path); if (f != null && (f.Size != c.Size || !SyncPlanner.Alike(f.Size, f.Time, c.Size, c.Time))) { stays.Add(c.Path); early.Problems.Add(Path.GetFileName(c.Path) + " - changed since the sync, left as it is"); } }
+            // 1.13: and so does one whose old copy was cleaned up: taking it away would leave nothing in its place
+            foreach (var m in log.Moves) if (!stays.Contains(m.From) && SyncDisk.Stat(m.To) == null && SyncDisk.Stat(m.From) != null) { stays.Add(m.From); early.Problems.Add(Path.GetFileName(m.From) + " - its old copy was deleted, left as it is"); }
             var sub = new TidyLog { Id = log.Id, WhenUtc = log.WhenUtc, Folder = log.Folder, MadeFolders = log.MadeFolders, Copied = log.Copied.Where(c => !stays.Contains(c.Path)).ToList(), Recycled = log.Recycled.Where(c => !stays.Contains(c.Path)).ToList(), Moves = log.Moves.Where(m => !stays.Contains(m.From)).ToList() };
             var res = Tidy.Undo(sub, bin, owner, new SyncTrash(realTrash, log.SyncLeft, log.SyncRight));
             res.Problems.InsertRange(0, early.Problems); log.Undone = true;

@@ -14,7 +14,7 @@ using System.Windows.Media;
 
 namespace HallowFiles
 {
-    public class SyncWindow : Window
+    public partial class SyncWindow : Window
     {
         readonly Controller c; public string Left, Right;
         public SyncPairs Pairs; public SyncPair Pair; public SyncPlan Plan; public SyncResult Last; public TidyUndoResult LastUndo;
@@ -65,6 +65,7 @@ namespace HallowFiles
 
             var foot = new StackPanel { Margin = new Thickness(0, 10, 0, 0) }; summary.Foreground = Ui.Res("Muted"); foot.Children.Add(summary);
             var acts = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+            acts.Children.Add(MakeOld());   // 1.13
             undo = Ui.Ghost("rotate-left", "Undo sync", "Send the copies to the Recycle Bin and bring back what the sync replaced or deleted", () => UndoSync()); acts.Children.Add(undo);
             newest = Ui.Ghost("clock", "Newest for all clashes", "For every clash that's still open, take the file with the newer date", () => { if (Plan != null) { SyncPlanner.UseNewest(Plan, DateTime.UtcNow); Fill(); } }); acts.Children.Add(newest);
             go = new Button { Style = Ui.St("Accent"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0) }; go.Click += (s, e) => { if (Busy) { if (cts != null) cts.Cancel(); } else Ask2(); }; acts.Children.Add(go);
@@ -79,7 +80,7 @@ namespace HallowFiles
         void Set(string l, string r, SyncPair p)
         {
             if (p != null) p = Pairs.Items.FirstOrDefault(x => x.Id == p.Id) ?? p;   // this window's own copy: that's the one that's saved after a run
-            Pair = p; if (p != null) { l = p.Left; r = p.Right; } Left = l; Right = r; Plan = null; Last = null; LastUndo = null; shown = 400; Filter = "all";
+            Pair = p; if (p != null) { l = p.Left; r = p.Right; } Left = l; Right = r; Plan = null; Last = null; LastUndo = null; Old = new List<SyncOldRun>(); oldText = null; shown = 400; Filter = "all";
             leftPath.Text = l ?? ""; leftPath.ToolTip = l; rightPath.Text = r ?? ""; rightPath.ToolTip = r;
             filling = true; pick.Items.Clear();
             if (p == null) pick.Items.Add(new ComboBoxItem { Content = Pairs.Items.Count == 0 ? "No saved pairs yet" : "Not saved", IsSelected = true });
@@ -111,14 +112,14 @@ namespace HallowFiles
         public void Start()
         {
             if (Busy || Left == null) return;
-            if (cts != null) cts.Cancel(); cts = new CancellationTokenSource(); var stop = cts.Token; Plan = null; Fill(); summary.Text = "Looking at both folders...";
+            if (cts != null) cts.Cancel(); cts = new CancellationTokenSource(); var stop = cts.Token; Plan = null; oldText = null; Fill(); summary.Text = "Looking at both folders...";
             string l = Left, r = Right; var id = Pair == null ? null : Pair.Id;
             Func<SyncPlan> work = () => SyncPlanner.Make(l, r, id == null ? null : SyncState.Load(id), stop, msg => { if (!Sync) Dispatcher.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) summary.Text = msg; })); });
-            if (Sync) { Done(work()); return; }
+            if (Sync) { Done(work()); LookOld(stop); return; }
             new Thread(() =>
             {
                 SyncPlan p; try { p = work(); } catch (Exception e) { p = new SyncPlan { Left = l, Right = r, Blocked = "The folders couldn't be compared: " + e.Message }; }
-                Dispatcher.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) Done(p); }));
+                Dispatcher.BeginInvoke(new Action(() => { if (!stop.IsCancellationRequested) { Done(p); LookOld(stop); } }));
             }) { IsBackground = true, Name = "sync look" }.Start();
         }
         public void Done(SyncPlan p)
@@ -184,8 +185,8 @@ namespace HallowFiles
             newest.Visibility = can && Plan.Undecided > 0 ? Visibility.Visible : Visibility.Collapsed;
             undo.Visibility = !Busy && Last != null && Last.Log != null && !Last.Log.Empty && !Last.Log.Undone ? Visibility.Visible : Visibility.Collapsed;
             go.Content = Busy ? "Stop" : "Sync..."; go.IsEnabled = Busy || (can && Plan.Chosen.Any());
-            if (Busy) return;
-            var l = new List<string>();
+            FootOld(); if (Busy) return;
+            var l = new List<string>(); if (oldText != null) l.Add(oldText);
             if (LastUndo != null) l.Add(LastUndo.Text() + (LastUndo.Problems.Count > 0 ? " " + string.Join("; ", LastUndo.Problems.Take(3)) : ""));
             else if (Last != null) { l.Add((Last.Error ?? (Last.Stopped ? "Stopped. " : "Done. ") + SyncRun.Text(Last)) + (Last.Log.Skipped.Count > 0 ? "  \u00b7  " + Fmt.Count(Last.Log.Skipped.Count, "item") + " left alone: " + string.Join("; ", Last.Log.Skipped.Take(3)) : "")); if (Last.Log.Moves.Count > 0) l.Add("One side has no Recycle Bin: its old copies are in its " + SyncDisk.AsideName + " folder."); }
             if (Plan != null && Plan.Blocked == null) l.Add((Plan.Items.Count > 0 && !Plan.Chosen.Any() && Plan.Undecided == 0 ? "Nothing is ticked" : Plan.Counts()) + (Plan.Off.Count > 0 ? "  \u00b7  " + Plan.Off.Count.ToString("N0") + " left out" : ""));

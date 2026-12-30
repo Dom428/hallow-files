@@ -10,6 +10,13 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.13 - clean up after a sync
+
+- **Old copies**: a side without a Recycle Bin (a NAS, a USB stick) keeps what syncs replaced or deleted in `.hallow-sync-old`. The
+  sync window now shows how much that is, with a button to delete copies older than 90 or 30 days, or all of them. It asks first and
+  never happens by itself.
+- **Undo** of a sync whose old copies are gone leaves the new files alone instead of taking them away.
+
 ## What's new in 1.12 - archives with a password, two-way sync
 
 - **Archives with a password**: opening, previewing or extracting a protected 7z, rar or zip (through an installed 7-Zip) asks for
@@ -598,7 +605,7 @@ tests this is only ever exercised against a fake registry.
   protected files can't be changed.
 - **Two-way sync (1.12)**: a pair that isn't saved never deletes, it only copies. Junctions, links, online-only cloud files and hidden
   system files are left out (the list says which). A file renamed on one side is a deletion plus a new file. Hallow Files never
-  empties `.hallow-sync-old` by itself. It was tested on this PC's own drive with made-up missing, swapped and unreadable drives,
+  empties `.hallow-sync-old` by itself; *Old copies...* in the sync window does (1.13), for good. It was tested on this PC's own drive with made-up missing, swapped and unreadable drives,
   not on a real NAS or FAT stick. Nothing runs by itself: a sync starts only when you press it.
 - **Find duplicates (1.3)** compares contents only (names don't matter); it lists up to 400 groups in the window (the helpers mark
   all of them), skips online-only cloud files and protected OS files, and a whole-drive scan leaves out Windows / Program Files /
