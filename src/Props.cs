@@ -62,7 +62,7 @@ namespace HallowFiles
                 default: return null;
             }
         }
-        static readonly Brush blue = Pal.B("#5BA8F0"), green = Pal.B("#3FAE6A"), gray = Pal.B("#8A8598");
+        static readonly Brush blue = Pal.B("#5BA8F0"), green = Pal.B("#3FAE6A"), gray = Pal.B("#8A8E93");
         public static Brush Brush(CloudState s) { return s == CloudState.OnlineOnly ? blue : s == CloudState.FreeingUp ? gray : green; }
         public static string Text(CloudState s)
         {

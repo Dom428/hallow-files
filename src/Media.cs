@@ -34,11 +34,11 @@ namespace HallowFiles
             Player.IsMuted = SessionMuted;   // muted unless you unmuted one since Hallow Files started
             var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var stage = new Grid { Background = video ? Brushes.Black : Brushes.Transparent, MinHeight = video ? 120 : 0 };
-            if (video) stage.Children.Add(Player);
+            if (video) { Ui.Round(stage, 12); stage.Children.Add(Player); }
             else
             {
                 stage.Children.Add(Player);   // audio: the element plays, the picture is the album art / an icon
-                FrameworkElement art = poster != null ? (FrameworkElement)new Image { Source = poster, Stretch = Stretch.Uniform, MaxHeight = 220 } : Icons.Make("music", 54, Ui.Res("Muted"));
+                FrameworkElement art = poster != null ? (FrameworkElement)Ui.Round(new Image { Source = poster, Stretch = Stretch.Uniform, MaxHeight = 220 }, 12) : Icons.Make("music", 54, Ui.Res("Muted"));
                 art.HorizontalAlignment = HorizontalAlignment.Center; art.VerticalAlignment = VerticalAlignment.Center; art.Margin = new Thickness(10, 16, 10, 16);
                 stage.Children.Add(art);
             }
@@ -84,8 +84,8 @@ namespace HallowFiles
             SessionMuted = Player.IsMuted;
             SetMuteLook();
         }
-        void SetMuteLook() { mute.Content = Icons.Make(Player.IsMuted ? "volume-xmark" : "volume-high", 13, Player.IsMuted ? Ui.Res("Muted") : Accent.Brush); mute.ToolTip = Player.IsMuted ? "Muted - click to hear it" : "Sound on - click to mute"; }
-        void SetPlayLook() { play.Content = Icons.Make(IsPlaying ? "pause" : "play", 13, Accent.Brush); play.ToolTip = IsPlaying ? "Pause" : "Play"; }
+        void SetMuteLook() { mute.Content = Icons.Make(Player.IsMuted ? "volume-xmark" : "volume-high", 13, Player.IsMuted ? Ui.Res("Muted") : Ui.Res("Text")); mute.ToolTip = Player.IsMuted ? "Muted - click to hear it" : "Sound on - click to mute"; }
+        void SetPlayLook() { play.Content = Icons.Make(IsPlaying ? "pause" : "play", 13, Ui.Res("Text")); play.ToolTip = IsPlaying ? "Pause" : "Play"; }
         void Seek() { try { Player.Position = TimeSpan.FromSeconds(pos.Value); UpdateTime(); } catch { } }
         void UpdateTime()
         {

@@ -93,7 +93,7 @@ namespace HallowFiles
         {
             this.w = w;
             Visibility = Visibility.Collapsed; Background = new SolidColorBrush(Color.FromArgb(Look.IsLight ? (byte)0x40 : (byte)0x70, 0, 0, 0));
-            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Width = 640, MaxWidth = 9999, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 56, 20, 20), Padding = new Thickness(10) };
+            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Width = 640, MaxWidth = 9999, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 56, 20, 20), Padding = new Thickness(10) };
             card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 3, Opacity = 0.45 };
             var sp = new DockPanel();
             var top = new Grid { Margin = new Thickness(0, 0, 0, 8) };

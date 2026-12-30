@@ -230,14 +230,14 @@ namespace HallowFiles
             Ui.Prepare(this);
             var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var ic = Icons.Make(warn ? "triangle-exclamation" : "trash-can-arrow-up", 18, warn ? Pal.B("#E8B04B") : Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
+            var ic = Icons.Make(warn ? "triangle-exclamation" : "trash-can-arrow-up", 18, warn ? Pal.B("#E8B04B") : Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             head.Children.Add(Ui.Heading(heading));
             sp.Children.Add(head);
             if (lines != null && lines.Count > 0)
             {
                 var list = new StackPanel();
                 foreach (var l in lines) list.Children.Add(new TextBlock { Text = l, FontSize = 12, Margin = new Thickness(0, 1, 0, 1), TextTrimming = TextTrimming.CharacterEllipsis });
-                sp.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 4), Child = new ScrollViewer { MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list } });
+                sp.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 4, 0, 4), Child = new ScrollViewer { MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list } });
             }
             if (!string.IsNullOrEmpty(note)) sp.Children.Add(Ui.Small(note));
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
@@ -388,8 +388,8 @@ namespace HallowFiles
             var ic = Icons.Make("hard-drive", 11, Ui.Res("Muted")); ic.Margin = new Thickness(0, 0, 6, 0); ic.VerticalAlignment = VerticalAlignment.Center; sp.Children.Add(ic);
             sp.Children.Add(new TextBlock { Text = d.Drive.Length == 0 ? "Elsewhere" : d.Drive.TrimEnd('\\'), FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(new TextBlock { Text = Fmt.Count(d.Count, "item") + "  " + Fmt.Size(d.Bytes) + (d.Max > 0 ? " of " + Fmt.Size(d.Max) : d.Max == -2 ? "  (bin off)" : ""), FontSize = 12, Foreground = Ui.Res("Muted"), VerticalAlignment = VerticalAlignment.Center });
-            if (d.Max > 0) sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Width = 54, Maximum = 100, Value = Math.Min(100, d.Bytes * 100.0 / d.Max), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = Math.Round(d.Bytes * 100.0 / d.Max) + "% of the most Windows keeps in this drive's Recycle Bin" });
-            return new Border { Child = sp, Padding = new Thickness(10, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(8), Background = Ui.Res("Panel"), ToolTip = BinStats.Text(d) };
+            if (d.Max > 0) sp.Children.Add(new ProgressBar { Style = Ui.St("Prog"), Width = 54, Maximum = 100, Value = Math.Min(100, d.Bytes * 100.0 / d.Max), Foreground = Ui.Res("Muted"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = Math.Round(d.Bytes * 100.0 / d.Max) + "% of the most Windows keeps in this drive's Recycle Bin" });
+            return new Border { Child = sp, Padding = new Thickness(10, 5, 12, 5), Margin = new Thickness(0, 0, 8, 4), CornerRadius = new CornerRadius(12), Background = Ui.Res("Panel"), ToolTip = BinStats.Text(d) };
         }
     }
 }

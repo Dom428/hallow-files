@@ -39,7 +39,7 @@ namespace HallowFiles
         static ImageSource Placeholder(string icon, bool folder)
         {
             var g = Icons.Get(icon);
-            var brush = new SolidColorBrush(folder ? Color.FromRgb(0xE8, 0xB8, 0x4A) : Color.FromRgb(0x9A, 0x93, 0xAB)); brush.Freeze();
+            var brush = new SolidColorBrush(folder ? Color.FromRgb(0xE8, 0xB8, 0x4A) : Color.FromRgb(0x99, 0x9E, 0xA5)); brush.Freeze();
             var di = new DrawingImage(new GeometryDrawing(brush, null, g)); di.Freeze();
             placeholders.Add(di); return di;
         }

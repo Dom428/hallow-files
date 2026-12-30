@@ -21,7 +21,7 @@ namespace HallowFiles.Tests
     {
         static void New112()
         {
-            Ok(Program.Version == "1.13" && FileVersionInfo.GetVersionInfo(typeof(Controller).Assembly.Location).FileVersion == "1.13.0.0", "1.12: version 1.13 (file version 1.13.0.0)");
+            Ok(Program.Version == "1.14" && FileVersionInfo.GetVersionInfo(typeof(Controller).Assembly.Location).FileVersion == "1.14.0.0", "1.12: version 1.14 (file version 1.14.0.0)");
             PasswordKeeping112();
             PasswordDialog112();
             FakeArchives112();

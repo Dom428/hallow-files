@@ -33,7 +33,7 @@ namespace HallowFiles
             this.w = w; this.c = c;
             Visibility = Visibility.Collapsed; Focusable = true;
             Background = new SolidColorBrush(Color.FromArgb(Look.IsLight ? (byte)0x70 : (byte)0xA0, 0, 0, 0));
-            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Margin = new Thickness(48, 28, 48, 28), Padding = new Thickness(18, 14, 18, 16) };
+            var card = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Margin = new Thickness(48, 28, 48, 28), Padding = new Thickness(18, 14, 18, 16) };
             card.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 4, Opacity = 0.45 };
             var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -113,7 +113,7 @@ namespace HallowFiles
         public void ShowFake(Pane p, FileEntry e, ImageSource img, string text)
         {
             pane = p; Visibility = Visibility.Visible; Show(e);
-            if (img != null) body.Content = new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both };
+            if (img != null) body.Content = Ui.Round(new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both }, 16);
             if (text != null) body.Content = new TextBox { Style = Ui.St("Code"), Text = text };
         }
         void Load(FileEntry e, string path, int g)
@@ -124,13 +124,13 @@ namespace HallowFiles
                 {
                     try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelWidth = 1800; b.UriSource = new Uri(path); b.EndInit(); b.Freeze(); return b; }
                     catch { return Shell.Image(path, 1024, Shell.SIIGBF_BIGGERSIZEOK); }
-                }, r => body.Content = r == null ? (UIElement)Note("Windows can't decode this picture here.") : new Image { Source = (ImageSource)r, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
+                }, r => body.Content = r == null ? (UIElement)Note("Windows can't decode this picture here.") : Ui.Round(new Image { Source = (ImageSource)r, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }, 16));
             else if (PreviewPane.TextExt.Contains(ext) || (e.Size < 512 * 1024 && ext.Length == 0)) Text(path, g, true);
             else if (MediaPreview.IsMedia(ext)) body.Content = new MediaPreview(c, path, MediaPreview.VideoExt.Contains(ext), null);   // 1.3: paused, muted, plays only when asked
             else if (c.S.PreviewHandlers && PreviewHandlerHost.HandlerFor(ext) != Guid.Empty)
             {
                 host = new PreviewHandlerHost();
-                var wrap = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(6), Child = host };
+                var wrap = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(9), Child = host };
                 body.Content = wrap;
                 host.Failed += msg => { if (body.Content == wrap) Media(path, g); };
                 host.Open(path);
@@ -163,7 +163,7 @@ namespace HallowFiles
         static UIElement Big(ImageSource img, string text)
         {
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            if (img != null) sp.Children.Add(new Image { Source = img, MaxWidth = 512, MaxHeight = 420, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
+            if (img != null) sp.Children.Add(Ui.Round(new Image { Source = img, MaxWidth = 512, MaxHeight = 420, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }, 16));
             sp.Children.Add(new TextBlock { Text = text, Foreground = Ui.Res("Muted"), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
             return sp;
         }

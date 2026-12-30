@@ -163,7 +163,7 @@ namespace HallowFiles
                 if (plan.Groups.All(g => g.Items.Count == 0 && !g.Busy)) list.Children.Add(Note(Tab == "sort" ? "Nothing to sort here - no loose files that Tidy up would move." : "No junk found here."));
                 else if (none.Count > 0) list.Children.Add(Small("Nothing found: " + string.Join(", ", none) + ".", new Thickness(10, 4, 10, 4)));
             }
-            var card = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(6, 6, 6, 6), Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+            var card = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(6, 6, 6, 6), Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
             var dock = new DockPanel();
             DockPanel.SetDock(sp, Dock.Top); dock.Children.Add(sp);
             var skipped = plan == null ? null : plan.SkippedText();
@@ -209,7 +209,7 @@ namespace HallowFiles
             DockPanel.SetDock(size, Dock.Right); head.Children.Add(size);
             if (g.Review)
             {
-                var chip = new Border { Background = Ui.Res("PanelHi"), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Review", FontSize = 11, Foreground = Ui.Res("Muted") }, ToolTip = "Nothing here is ticked unless you tick it" };
+                var chip = new Border { Background = Ui.Res("PanelHi"), CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = "Review", FontSize = 11, Foreground = Ui.Res("Muted") }, ToolTip = "Nothing here is ticked unless you tick it" };
                 DockPanel.SetDock(chip, Dock.Right); head.Children.Add(chip);
             }
             var tt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -231,7 +231,7 @@ namespace HallowFiles
         }
         FrameworkElement ItemRow(TidyItem it, TidyGroup g)
         {
-            var row = new Border { Padding = new Thickness(36, 3, 8, 3), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, ToolTip = it.Path + (it.Dest != null ? "\n-> " + it.Dest : "") };
+            var row = new Border { Padding = new Thickness(36, 3, 8, 3), CornerRadius = new CornerRadius(9), Background = Brushes.Transparent, ToolTip = it.Path + (it.Dest != null ? "\n-> " + it.Dest : "") };
             var d = new DockPanel();
             var cb = new SwitchBox { Style = Ui.St("Tick"), IsChecked = it.On, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
             cb.Click += (s, e) => { it.On = cb.IsChecked == true; UpdateTotals(); };
@@ -338,7 +338,7 @@ namespace HallowFiles
             var done = new Button { Style = Ui.St("Accent"), Content = "Done", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(8, 0, 0, 0) }; done.Click += (s, e) => Close();
             btns.Children.Add(done);
             sp.Children.Add(btns);
-            body.Content = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Top, Child = sp };
+            body.Content = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), VerticalAlignment = VerticalAlignment.Top, Child = sp };
         }
         public TidyUndoResult UndoLast()
         {
@@ -358,7 +358,7 @@ namespace HallowFiles
             foreach (var l in logs)
             {
                 var log = l;
-                var row = new Border { Padding = new Thickness(12, 9, 10, 9), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent };
+                var row = new Border { Padding = new Thickness(12, 9, 10, 9), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent };
                 var d = new DockPanel();
                 var ic = Icons.Make(l.Undone ? "rotate-left" : l.Auto ? "download" : "broom", 14, Ui.Res("Muted")); ic.Margin = new Thickness(0, 3, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
                 FrameworkElement right;
@@ -377,7 +377,7 @@ namespace HallowFiles
             DockPanel.SetDock(back, Dock.Top); dock.Children.Add(back);
             var note = Small("The last " + TidyHistory.Keep + " tidies are kept on this PC. Undo moves files back and restores items from the Recycle Bin (if they're still there).", new Thickness(4, 8, 4, 0));
             DockPanel.SetDock(note, Dock.Bottom); dock.Children.Add(note);
-            dock.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
+            dock.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
             body.Content = dock;
         }
         public static Func<DateTime> Now = () => DateTime.UtcNow;   // --snap sets it
@@ -407,12 +407,12 @@ namespace HallowFiles
             Ui.Prepare(this);
             var sp = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var ic = Icons.Make(icon, 18, Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
+            var ic = Icons.Make(icon, 18, Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             var h = Ui.Heading(heading); h.TextWrapping = TextWrapping.Wrap; head.Children.Add(h);
             sp.Children.Add(head);
             var list = new StackPanel();
             foreach (var l in lines) list.Children.Add(new TextBlock { Text = l, FontSize = 12.5, Margin = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap });
-            sp.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Child = list });
+            sp.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 10), Child = list });
             var n = Ui.Small(note); n.Margin = new Thickness(0, 10, 0, 0); sp.Children.Add(n);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             var ok = new Button { Content = okText, Style = Ui.St("Accent"), Padding = new Thickness(16, 6, 16, 6), IsDefault = true }; ok.Click += (s, e) => DialogResult = true;
@@ -480,7 +480,7 @@ namespace HallowFiles
             u.Click += (s, e) => { hide.Stop(); Close(); undo(); };
             DockPanel.SetDock(u, Dock.Right); d.Children.Add(u);
             d.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Res("Text"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxWidth = 340, VerticalAlignment = VerticalAlignment.Center });
-            Content = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 10, 10), Child = d };
+            Content = new Border { Background = Ui.Res("Panel"), BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 10, 10, 10), Child = d };
             hide.Tick += (s, e) => { hide.Stop(); Close(); };
         }
         public void Pop()

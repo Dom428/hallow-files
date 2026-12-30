@@ -733,7 +733,7 @@ namespace HallowFiles
         // the type icons drawn for --snap (the real app shows Windows' own icons)
         static ImageSource TypeIcon(FileEntry e, int size)
         {
-            string icon = "file", col = "#9A93AB";
+            string icon = "file", col = "#999EA5";
             if (e.IsDir) { icon = "folder"; col = "#E8B84A"; }
             else switch (e.Ext)
                 {

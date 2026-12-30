@@ -38,7 +38,7 @@ namespace HallowFiles
         public PreviewPane(Controller c)
         {
             this.c = c;
-            Background = Ui.Res("Panel"); Padding = new Thickness(20, 18, 20, 18);   // 1.5: a lighter surface, no line
+            Background = Ui.Res("Panel"); Padding = new Thickness(18, 16, 18, 16); CornerRadius = new CornerRadius(16); Margin = new Thickness(2, 4, 8, 8);   // 1.14: a round card
             kind.Foreground = Ui.Res("Muted");
             var g = new Grid();
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -153,7 +153,7 @@ namespace HallowFiles
         public void ShowFake(FileEntry e, ImageSource img, string text)
         {
             Show(e);
-            if (img != null) { thumb.Source = img; body.Content = new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top }; Fact("Dimensions", (int)img.Width + " x " + (int)img.Height); }
+            if (img != null) { thumb.Source = img; body.Content = Ui.Round(new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top }, 12); Fact("Dimensions", (int)img.Width + " x " + (int)img.Height); }
             if (text != null) body.Content = new TextBox { Style = Ui.St("Code"), Text = text };
         }
 
@@ -182,7 +182,7 @@ namespace HallowFiles
             {
                 var a = r as object[]; var img = a == null ? null : a[0] as ImageSource;
                 if (a != null && a[1] != null) Fact("Dimensions", (string)a[1]);
-                body.Content = img == null ? (UIElement)Note("Windows can't decode this image here.") : new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top };
+                body.Content = img == null ? (UIElement)Note("Windows can't decode this image here.") : Ui.Round(new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top }, 12);
             });
         }
         // 1.3: video / audio - paused on the first frame, muted, plays only when asked; the media details underneath
@@ -265,14 +265,14 @@ namespace HallowFiles
                 var a = (object[])r; if (a == null) return;
                 foreach (var kv in (List<KeyValuePair<string, string>>)a[0]) Fact(kv.Key, kv.Value);
                 var img = a[1] as ImageSource;
-                if (img != null) { thumb.Source = img; body.Content = new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top, MaxHeight = 320 }; }
+                if (img != null) { thumb.Source = img; body.Content = Ui.Round(new Image { Source = img, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top, MaxHeight = 320 }, 12); }
                 else body.Content = Note("No preview for this kind of file.");
             });
         }
         void ShowHandler(string path, string ext)
         {
             host = new PreviewHandlerHost();
-            var wrap = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(6), Child = host, MinHeight = 200 };
+            var wrap = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(9), Child = host, MinHeight = 200 };
             body.Content = wrap;
             host.Failed += msg => { if (body.Content == wrap) body.Content = Note("Windows' preview for " + ext + " files didn't load (" + msg + ")."); };
             host.Open(path);

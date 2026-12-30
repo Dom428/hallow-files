@@ -30,7 +30,7 @@ namespace HallowFiles
         public bool IsDir { get; set; } public bool Changes { get; set; } public bool Bad { get; set; }
         public RenameRow() { Status = ""; }
         public string FullOld { get { return Path.Combine(Folder, Old); } }
-        public Brush StatusBrush { get { return Bad ? Pal.B("#E05A64") : Changes ? Pal.B("#6ED28C") : Pal.B("#8F88A0"); } }
+        public Brush StatusBrush { get { return Bad ? Pal.B("#E05A64") : Changes ? Pal.B("#6ED28C") : Pal.B("#8F959F"); } }
     }
 
     public static class BulkRename
@@ -201,7 +201,7 @@ namespace HallowFiles
             st.VisualTree = tf;
             gv.Columns.Add(new GridViewColumn { Header = "Check", Width = 190, CellTemplate = st });
             grid.View = gv;
-            var gb = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Child = grid, Margin = new Thickness(0, 8, 0, 8) };
+            var gb = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Child = grid, Margin = new Thickness(0, 8, 0, 8) };
             Grid.SetRow(gb, 1); root.Children.Add(gb);
 
             var bottom = new DockPanel();

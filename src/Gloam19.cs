@@ -374,7 +374,7 @@ namespace HallowFiles
             }
         }
         public Brush Fill { get { return State == GloamState.On ? Pal.B("#A98BE0") : State == GloamState.Lower ? Pal.B("#E0A030") : Brushes.Transparent; } }
-        public Brush Stroke { get { return State == GloamState.NotYet ? Pal.B("#8F88A0") : null; } }
+        public Brush Stroke { get { return State == GloamState.NotYet ? Pal.B("#8F959F") : null; } }
         public Brush TextBrush { get { return Pal.B("#FFB060"); } }
     }
 

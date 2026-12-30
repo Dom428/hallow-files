@@ -10,6 +10,12 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.14 - a new look
+
+- **A new look**: neutral black or clean white instead of the purple tint, rounder corners, fewer lines. Your folder tabs are filled
+  round buttons; the places stay on the left and the preview is a round card. The accent colour is only on the main button and what's
+  selected. Nothing moved: every button, menu and shortcut is where it was.
+
 ## What's new in 1.13 - drag a box to select, clean up after a sync
 
 - **Drag a box** with the mouse to select files, in both views: start on empty space or in the row beside a file's name, then press

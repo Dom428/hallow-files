@@ -28,7 +28,7 @@ namespace HallowFiles
         readonly Grid body = new Grid(), paneGrid = new Grid();
         readonly ColumnDefinition sideCol, previewCol, previewSplitCol;
         public readonly Sidebar Side; public readonly PreviewPane Preview; public readonly ProgressPanel Progress; public readonly QuickLook Quick; public readonly Palette Commands;
-        ToggleButton previewBtn; Grid root;
+        ToggleButton previewBtn; Grid root; readonly GridSplitter split;
         public bool ClosingForQuit;
 
         public MainWindow(Controller c, WindowState ws)
@@ -53,9 +53,9 @@ namespace HallowFiles
             previewSplitCol = new ColumnDefinition { Width = new GridLength(0) };
             previewCol = new ColumnDefinition { Width = new GridLength(0) };
             body.ColumnDefinitions.Add(previewSplitCol); body.ColumnDefinitions.Add(previewCol);
-            Side = new Sidebar(this, c); Side.Background = Ui.Res("Panel");   // 1.5: a lighter surface, no line
+            Side = new Sidebar(this, c); Side.Background = Ui.Res("Bg");   // 1.14 (Graphite): one surface, a thin line beside the places
             body.Children.Add(Side);
-            var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
+            split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Ui.Res("BarLine") };
             split.DragCompleted += (s, e) => { c.S.SidebarWidth = sideCol.ActualWidth; c.S.Save(); };
             Grid.SetColumn(split, 1); body.Children.Add(split);
             paneGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 260 });
@@ -115,8 +115,7 @@ namespace HallowFiles
         {
             // 1.5 (the Hallow Hub look): quiet ghost buttons - the everyday file actions on the left, Sort and View as menus,
             // and only Preview, More (everything else) and Settings on the right. Every action is still here, in the menus and Ctrl+K.
-            var bar = new DockPanel { Background = Ui.Res("Panel"), LastChildFill = false };
-            var line = new Border { BorderBrush = Ui.Res("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
+            var bar = new DockPanel { Background = Ui.Res("Bg"), LastChildFill = false };   // 1.14: no line under it
             Func<string, string, Action, Button> b = (icon, tip, a) =>
             {
                 var x = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(9, 7, 9, 7), Margin = new Thickness(1, 0, 1, 0), Content = Icons.Make(icon, 14, Ui.Res("Ghosted")), VerticalAlignment = VerticalAlignment.Center };
@@ -152,7 +151,7 @@ namespace HallowFiles
             var more = b("ellipsis", "More - undo, bulk rename, compress, compare, duplicates, tidy up, the command palette (Ctrl+K)", null); more.Click += (s, e) => MoreMenu(more);
             foreach (var x in new UIElement[] { previewBtn, more, b("gear", "Settings", () => c.OpenSettings(this, null)) }) rightSp.Children.Add(x);
             DockPanel.SetDock(rightSp, Dock.Right); bar.Children.Add(rightSp);
-            return line;
+            return bar;
         }
         public void UpdateToolbar()
         {
@@ -178,7 +177,7 @@ namespace HallowFiles
             if (fold != sideFolded)
             {
                 sideFolded = fold; sideCol.MinWidth = fold ? 0 : 140; sideCol.Width = new GridLength(fold ? 0 : c.S.SidebarWidth);
-                Side.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+                Side.Visibility = split.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
             }
             if (PreviewOn) previewCol.Width = new GridLength(Math.Max(200, Math.Min(c.S.PreviewWidth, width - (fold ? 0 : c.S.SidebarWidth + 1) - panes - 1)));
         }
@@ -265,7 +264,7 @@ namespace HallowFiles
                 if (Panes.Count < 2)
                 {
                     var r = AddPane(2);
-                    var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Ui.Res("Line") }; Grid.SetColumn(split, 1); paneGrid.Children.Add(split);
+                    var split = new GridSplitter { Width = 1, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Ui.Res("BarLine") }; Grid.SetColumn(split, 1); paneGrid.Children.Add(split);
                     if (st != null && st.Tabs.Count > 0) { foreach (var t in st.Tabs) r.NewTab(t, false, true); r.Select(r.Tabs[Math.Max(0, Math.Min(st.Active, r.Tabs.Count - 1))]); }
                     else r.NewTab(Panes[0].CurrentFolder, true);
                 }

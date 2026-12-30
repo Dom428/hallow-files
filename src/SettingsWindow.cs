@@ -29,7 +29,7 @@ namespace HallowFiles
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var side = new Border { Background = Ui.Res("Panel"), Padding = new Thickness(10, 16, 10, 16), Child = nav };
+            var side = new Border { BorderBrush = Ui.Res("BarLine"), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, 16, 10, 16), Child = nav };
             g.Children.Add(side);
             var sc = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = page, Padding = new Thickness(24, 18, 24, 18) };
             Grid.SetColumn(sc, 1); g.Children.Add(sc);
@@ -44,9 +44,9 @@ namespace HallowFiles
             foreach (var kv in new[] { new[] { "general", "General", "gear" }, new[] { "default", "Open folders with Hallow Files", "folder-open" }, new[] { "gloam", "Gloam", "film" }, new[] { "about", "About", "circle-info" } })
             {
                 var key = kv[0];
-                var b = new Border { Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(8), Cursor = System.Windows.Input.Cursors.Hand, Background = key == current ? Ui.Res("SelBg") : Brushes.Transparent };
+                var b = new Border { Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(12), Cursor = System.Windows.Input.Cursors.Hand, Background = key == current ? Ui.Res("PanelHi") : Brushes.Transparent };
                 var d = new DockPanel();
-                var ic = Icons.Make(kv[2], 13, key == current ? Accent.Brush : Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left);
+                var ic = Icons.Make(kv[2], 13, key == current ? Ui.Res("Text") : Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left);
                 d.Children.Add(ic); d.Children.Add(new TextBlock { Text = kv[1], TextWrapping = TextWrapping.Wrap, FontWeight = key == current ? FontWeights.SemiBold : FontWeights.Normal });
                 b.Child = d;
                 b.MouseEnter += (s, e) => { if (key != current) b.Background = Ui.Res("HoverBg"); };

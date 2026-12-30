@@ -277,7 +277,7 @@ namespace HallowFiles
             head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new ColumnDefinition());
             Func<string, string, FrameworkElement> side = (label, path) => { var sp = new StackPanel(); sp.Children.Add(Ui.Label(label)); sp.Children.Add(new TextBlock { Text = path, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = path }); return sp; };
             var l = side("LEFT", left); head.Children.Add(l);
-            var ar = Icons.Make("arrow-right-arrow-left", 16, Accent.Brush); ar.Margin = new Thickness(18, 14, 18, 0); Grid.SetColumn(ar, 1); head.Children.Add(ar);
+            var ar = Icons.Make("arrow-right-arrow-left", 16, Ui.Res("Muted")); ar.Margin = new Thickness(18, 14, 18, 0); Grid.SetColumn(ar, 1); head.Children.Add(ar);
             var r = side("RIGHT", right); Grid.SetColumn(r, 2); head.Children.Add(r);
             DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
 
@@ -310,7 +310,7 @@ namespace HallowFiles
             foot.Children.Add(acts);
             DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
 
-            var list = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(6),
+            var list = new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(6),
                 Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
             root.Children.Add(list);
             Content = root;

@@ -49,7 +49,7 @@ namespace HallowFiles
             head.ColumnDefinitions.Add(new ColumnDefinition()); head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new ColumnDefinition());
             Func<string, TextBlock, int, StackPanel> side = (label, t, col) => { var sp = new StackPanel(); sp.Children.Add(Ui.Label(label)); sp.Children.Add(t); Grid.SetColumn(sp, col); return sp; };
             head.Children.Add(side("LEFT", leftPath, 0)); head.Children.Add(side("RIGHT", rightPath, 2));
-            var ar = Icons.Make("arrow-right-arrow-left", 16, Accent.Brush); ar.Margin = new Thickness(18, 14, 18, 0); Grid.SetColumn(ar, 1); head.Children.Add(ar);
+            var ar = Icons.Make("arrow-right-arrow-left", 16, Ui.Res("Muted")); ar.Margin = new Thickness(18, 14, 18, 0); Grid.SetColumn(ar, 1); head.Children.Add(ar);
             DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
 
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -70,7 +70,7 @@ namespace HallowFiles
             newest = Ui.Ghost("clock", "Newest for all clashes", "For every clash that's still open, take the file with the newer date", () => { if (Plan != null) { SyncPlanner.UseNewest(Plan, DateTime.UtcNow); Fill(); } }); acts.Children.Add(newest);
             go = new Button { Style = Ui.St("Accent"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0) }; go.Click += (s, e) => { if (Busy) { if (cts != null) cts.Cancel(); } else Ask2(); }; acts.Children.Add(go);
             foot.Children.Add(acts); DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
-            root.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } });
+            root.Children.Add(new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(16), Padding = new Thickness(6), Child = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } });
             Content = root;
             Closing += (s, e) => { if (Busy) { e.Cancel = true; if (cts != null) cts.Cancel(); summary.Text = "Stopping..."; } };   // the file that's being copied is finished or taken back first
             Closed += (s, e) => { if (cts != null) cts.Cancel(); };
@@ -175,7 +175,7 @@ namespace HallowFiles
         {
             var d = new DockPanel(); var ic = Icons.Make(warn ? "triangle-exclamation" : "circle-info", 13, warn ? Pal.B("#F08C2E") : Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             d.Children.Add(new TextBlock { Text = t, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-            return new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8), Child = d };
+            return new Border { Background = Ui.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8), Child = d };
         }
         void Foot()
         {

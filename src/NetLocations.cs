@@ -118,7 +118,7 @@ namespace HallowFiles
             Ui.Prepare(this);
             var sp = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var ic = Icons.Make("network-wired", 18, Accent.Brush); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
+            var ic = Icons.Make("network-wired", 18, Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             head.Children.Add(Ui.Heading("Add a network location"));
             sp.Children.Add(head);
             sp.Children.Add(Ui.Small("A shared folder on another PC or a NAS, or a mapped drive. Hallow Files keeps only the path and the name - if the share needs a password, Windows asks for it and remembers it only if you tick its box."));

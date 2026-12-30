@@ -163,7 +163,7 @@ namespace HallowFiles
             foreach (var r in c.RecentFolders.Take(12))
             {
                 var path = r;
-                var row = new Border { Padding = new Thickness(10, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+                var row = new Border { Padding = new Thickness(10, 7, 10, 7), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 var d = new DockPanel();
                 var ic = Icons.Make("folder", 15, Pal.B("#E8B84A")); ic.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
                 var full = new TextBlock { Text = r, Foreground = Ui.Res("Muted"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -187,7 +187,7 @@ namespace HallowFiles
             foreach (var r in c.S.RecentFiles.Take(10))
             {
                 var path = r; var folder = Path.GetDirectoryName(r) ?? "";
-                var row = new Border { Padding = new Thickness(10, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = r };
+                var row = new Border { Padding = new Thickness(10, 7, 10, 7), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = r };
                 var d = new DockPanel();
                 var fe = new FileEntry(folder, Path.GetFileName(r), Native.AttrArchive, 0, 0);
                 var ic = new Image { Source = Snap.On ? null : fe.Icon, Width = 16, Height = 16, Margin = new Thickness(0, 0, 12, 0) }; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
@@ -217,7 +217,7 @@ namespace HallowFiles
                 {
                     var path = pl.Path;
                     var card = Card(pl.Name, pl.SpaceText, pl.Icon, () => pane.Navigate(path));
-                    if (pl.Total > 0) { var bar = new ProgressBar { Style = Ui.St("Prog"), Maximum = 1, Value = pl.UsedFraction, Margin = new Thickness(0, 8, 0, 0) }; if (pl.UsedFraction > 0.9) bar.Foreground = Pal.B("#E05A64"); ((StackPanel)((DockPanel)card.Child).Children[1]).Children.Add(bar); }
+                    if (pl.Total > 0) { var bar = new ProgressBar { Style = Ui.St("Prog"), Maximum = 1, Value = pl.UsedFraction, Foreground = Ui.Res("Muted"), Margin = new Thickness(0, 8, 0, 0) }; if (pl.UsedFraction > 0.9) bar.Foreground = Pal.B("#E05A64"); ((StackPanel)((DockPanel)card.Child).Children[1]).Children.Add(bar); }
                     drives.Children.Add(card);
                 }
             };
@@ -228,7 +228,7 @@ namespace HallowFiles
         }
         static Border Card(string title, string sub, string icon, Action click)
         {
-            var b = new Border { Width = 230, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(10), Background = Ui.Res("Panel"), Cursor = Cursors.Hand };   // 1.5: a soft card, no line
+            var b = new Border { Width = 230, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(16), Background = Ui.Res("Panel"), Cursor = Cursors.Hand };   // 1.5: a soft card, no line
             var d = new DockPanel();
             var ic = Icons.Make(icon, 18, Ui.Res("Muted")); ic.Margin = new Thickness(0, 2, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
             var t = new StackPanel();
@@ -315,7 +315,7 @@ namespace HallowFiles
             foreach (var ws in c.S.Workspaces.ToList())
             {
                 var name = ws.Name;
-                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open \"" + name + "\" - " + Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? " in two panes" : "") + "\nRight-click: update or delete" };
+                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Open \"" + name + "\" - " + Fmt.Count(ws.TabCount, "tab") + (ws.Dual ? " in two panes" : "") + "\nRight-click: update or delete" };
                 var d = new DockPanel();
                 var n = new TextBlock { Text = ws.TabCount.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
                 var ic = Icons.Make("briefcase", 13, Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
@@ -338,7 +338,7 @@ namespace HallowFiles
             foreach (var kv in counts)
             {
                 var tag = kv.Key;
-                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Show everything tagged " + TagColors.Name(tag) };
+                var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Show everything tagged " + TagColors.Name(tag) };
                 var d = new DockPanel();
                 var n = new TextBlock { Text = kv.Value.ToString(), Foreground = Ui.Res("Muted"), FontSize = 11.5 }; DockPanel.SetDock(n, Dock.Right); d.Children.Add(n);
                 var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = TagColors.Brush(tag), Margin = new Thickness(2, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(dot, Dock.Left); d.Children.Add(dot);
@@ -360,7 +360,7 @@ namespace HallowFiles
         Border Row(Place p)
         {
             bool bin = RecycleBin.Is(p.Path), dev = MtpPath.Is(p.Path);
-            var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin && !dev, ToolTip = bin ? "Recycle Bin: restore or empty" : dev ? p.Name + " - browse it and copy files to the PC (read only)" : p.Path ?? "Home: pinned and recent folders, drives" };
+            var b = new Border { Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Background = Brushes.Transparent, AllowDrop = p.Path != null && !bin && !dev, ToolTip = bin ? "Recycle Bin: restore or empty" : dev ? p.Name + " - browse it and copy files to the PC (read only)" : p.Path ?? "Home: pinned and recent folders, drives" };
             var d = new DockPanel();
             var ic = Icons.Make(p.Icon, 14, Ui.Res("Muted")); ic.Margin = new Thickness(0, 1, 11, 0); ic.VerticalAlignment = VerticalAlignment.Top;   // 1.5: quiet rows (grey icons)
             DockPanel.SetDock(ic, Dock.Left); d.Children.Add(ic);
@@ -369,7 +369,7 @@ namespace HallowFiles
             if (p.Group == "drives" || (p.Group == "network" && p.Path != null && p.Path.Length <= 3)) barHosts[p] = t;
             d.Children.Add(t); b.Child = d;
             b.MouseEnter += (s, e) => { if (!IsCurrent(p.Path)) b.Background = Ui.Res("HoverBg"); };
-            b.MouseLeave += (s, e) => b.Background = IsCurrent(p.Path) ? Ui.Res("SelBg") : Brushes.Transparent;
+            b.MouseLeave += (s, e) => b.Background = IsCurrent(p.Path) ? Ui.Res("PanelHi") : Brushes.Transparent;
             b.MouseLeftButtonUp += (s, e) => { var pane = w.ActivePane; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) pane.NewTab(p.Path, true); else pane.Navigate(p.Path); };
             b.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) w.ActivePane.NewTab(p.Path, true); };
             if (p.Saved) { b.ToolTip = p.Path + "\nAdded by you - right-click: connect, rename, remove"; b.ContextMenu = NetMenu(p); }   // 1.7
@@ -386,7 +386,7 @@ namespace HallowFiles
                 var p = kv.Key; var t = kv.Value;
                 while (t.Children.Count > 1) t.Children.RemoveAt(1);
                 if (p.Total <= 0) continue;
-                var bar = new ProgressBar { Style = Ui.St("Prog"), Height = 4, Maximum = 1, Value = p.UsedFraction, Margin = new Thickness(0, 4, 0, 1) };
+                var bar = new ProgressBar { Style = Ui.St("Prog"), Height = 4, Maximum = 1, Value = p.UsedFraction, Foreground = Ui.Res("Muted"), Margin = new Thickness(0, 4, 0, 1) };
                 if (p.UsedFraction > 0.9) bar.Foreground = Pal.B("#E05A64");
                 t.Children.Add(bar);
                 t.Children.Add(new TextBlock { Text = Fmt.Size(p.Free) + " free of " + Fmt.Size(p.Total), FontSize = 10.5, Foreground = Ui.Res("Muted") });
@@ -398,7 +398,7 @@ namespace HallowFiles
             if (cur == null || path == null) return cur == null && path == null && w.ActivePane != null && w.ActivePane.Active != null && w.ActivePane.Active.Loc.Query == null;
             return string.Equals(cur.TrimEnd('\\'), path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
         }
-        public void Highlight() { foreach (var kv in rows) kv.Key.Background = IsCurrent(kv.Value) ? Ui.Res("SelBg") : Brushes.Transparent; }
+        public void Highlight() { foreach (var kv in rows) kv.Key.Background = IsCurrent(kv.Value) ? Ui.Res("PanelHi") : Brushes.Transparent; }
     }
 
     // the slim bar along the bottom of the window (1.5, the Hallow Hub look - was a floating card): what's being copied / moved /
@@ -410,7 +410,7 @@ namespace HallowFiles
         public ProgressPanel(Controller c)
         {
             this.c = c;
-            Background = Ui.Res("Panel"); Padding = new Thickness(16, 4, 10, 4);
+            Background = Ui.Res("Bg"); Padding = new Thickness(16, 4, 10, 4);
             Child = list; Visibility = Visibility.Collapsed;
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; tick.Tick += (s, e) => Refresh();
             c.Ops.Changed += Refresh; c.JobsChanged += Refresh;

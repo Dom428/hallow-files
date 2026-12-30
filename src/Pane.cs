@@ -140,7 +140,7 @@ namespace HallowFiles
         GridViewColumn nameCol, folderCol, shareCol;
         readonly Dictionary<string, GridViewColumn> cols = new Dictionary<string, GridViewColumn>();
         readonly ContentControl home = new ContentControl();
-        readonly Border banner = new Border { Visibility = Visibility.Collapsed, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 0, 6, 6), CornerRadius = new CornerRadius(8) };
+        readonly Border banner = new Border { Visibility = Visibility.Collapsed, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 0, 6, 6), CornerRadius = new CornerRadius(12) };
         readonly TextBlock overlay = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(20, 60, 20, 0), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 13 };
         readonly TextBlock status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly Button back, fwd, up;
@@ -218,7 +218,7 @@ namespace HallowFiles
             var b = new Button { Style = Ui.St("Flat"), ToolTip = tip, Padding = new Thickness(8, 6, 8, 6), Content = Icons.Make(icon, 13, Ui.Res("Text")) };
             b.Click += (s, e) => a(); return b;
         }
-        // 1.5: in dual pane the active pane is the one whose open tab has the accent underline (the other pane's is grey); no frame line
+        // 1.5: in dual pane the active pane is the one whose open tab has the accent underline (the other pane's is grey); no frame line. With one pane there's no underline (1.14)
         public bool IsActive { get { return isActive; } set { isActive = value; focusLine.Background = Brushes.Transparent; if (Active != null && Active.Header != null) UpdateHeader(Active); } }
 
         // ================================================================ the list
@@ -573,12 +573,12 @@ namespace HallowFiles
             var close = new Button { Style = Ui.St("Flat"), Padding = new Thickness(5), Margin = new Thickness(6, 0, -4, 0), Content = Icons.Make("xmark", 8, Ui.Res("Muted")), ToolTip = "Close tab (Ctrl+W)" };
             close.Click += (s, e) => CloseTab(t);
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; sp.Children.Add(icon); sp.Children.Add(text); sp.Children.Add(close);
-            // 1.5 (the Hallow Hub look): no box - the open tab is bright text with the accent underline, the others muted
+            // 1.14 (Graphite): the open tab is a filled round button with bright text, the others muted; the underline is only for dual pane
             var g = new Grid(); g.Children.Add(sp);
-            g.Children.Add(new Border { Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 4, -4), Background = Brushes.Transparent });
-            var b = new Border { Child = g, Padding = new Thickness(10, 4, 6, 4), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = t, AllowDrop = true };
+            g.Children.Add(new Border { Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 10, -4), Background = Brushes.Transparent });
+            var b = new Border { Child = g, Padding = new Thickness(10, 4, 6, 4), CornerRadius = new CornerRadius(12), Margin = new Thickness(0, 0, 2, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, Tag = t, AllowDrop = true };
             b.MouseEnter += (s, e) => { if (t != Active) b.Background = Ui.Res("HoverBg"); };
-            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            b.MouseLeave += (s, e) => b.Background = t == Active ? Ui.Res("PanelHi") : Brushes.Transparent;
             b.MouseLeftButtonDown += (s, e) => { Select(t); tabDragStart = e.GetPosition(this); tabDragging = t; };
             b.MouseUp += (s, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(t); };
             b.MouseMove += (s, e) =>
@@ -608,8 +608,8 @@ namespace HallowFiles
             var kind = t.Kind;
             var ic = Icons.Make(t.Loc.Query != null ? "magnifying-glass" : t.Loc.IsHome ? "house" : kind == "recycle" ? "trash-can" : kind == "zip" ? "file-zipper" : kind == "mtp" ? DeviceIcon(MtpBrowse.KindOf(t.Loc.Path)) : (t.Loc.Path ?? "").Length <= 3 ? "hard-drive" : "folder", 13, t == Active ? Ui.Res("Text") : Ui.Res("Muted"));
             var g = (Grid)t.Header.Child; var sp = (StackPanel)g.Children[0]; sp.Children.RemoveAt(0); ic.Margin = new Thickness(0, 0, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center; sp.Children.Insert(0, ic);
-            ((Border)g.Children[1]).Background = t != Active ? Brushes.Transparent : isActive || !w.Dual ? Accent.Brush : Ui.Res("Muted");
-            t.Header.Background = Brushes.Transparent;
+            ((Border)g.Children[1]).Background = t != Active || !w.Dual ? Brushes.Transparent : isActive ? Accent.Brush : Ui.Res("Muted");
+            t.Header.Background = t == Active ? Ui.Res("PanelHi") : Brushes.Transparent;
             t.HeaderText.Foreground = t == Active ? Ui.Res("Text") : Ui.Res("Muted");
             t.HeaderText.FontWeight = t == Active ? FontWeights.SemiBold : FontWeights.Normal;
             t.Header.ToolTip = kind == "recycle" ? "Recycle Bin" : t.Loc.Path ?? "Home";
@@ -1040,7 +1040,7 @@ namespace HallowFiles
         public AddressBar(Pane p)
         {
             pane = p;
-            Background = Ui.Res("Panel"); BorderBrush = Pal.B("#2A2333"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Height = 34; MinWidth = 120; Cursor = Cursors.IBeam;   // 1.5: a quiet field, no line
+            Background = Ui.Res("Panel"); BorderBrush = Pal.B("#1E2227"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(12); Height = 34; MinWidth = 120; Cursor = Cursors.IBeam;   // 1.5: a quiet field, no line
             box.Background = Brushes.Transparent; box.Foreground = Ui.Res("Text"); box.CaretBrush = Accent.Brush;
             scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = crumbs, Margin = new Thickness(4, 0, 4, 0) };
             var g = new Grid(); g.Children.Add(scroll); g.Children.Add(box);
@@ -1062,7 +1062,7 @@ namespace HallowFiles
             box.Text = RecycleBin.Is(path) ? "Recycle Bin" : path ?? ""; box.Visibility = Visibility.Visible; scroll.Visibility = Visibility.Hidden;
             BorderBrush = Accent.Brush; box.Focus(); box.SelectAll();
         }
-        void EndEdit() { if (box.Visibility != Visibility.Visible) return; box.Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible; BorderBrush = Pal.B("#2A2333"); }
+        void EndEdit() { if (box.Visibility != Visibility.Visible) return; box.Visibility = Visibility.Collapsed; scroll.Visibility = Visibility.Visible; BorderBrush = Pal.B("#1E2227"); }
         void GoTo(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -1128,7 +1128,7 @@ namespace HallowFiles
                 var cb = Crumb(parts[i].Key, parts[i].Value, i == parts.Count - 1 && q == null); var ab = Arrow(parts[i].Value, i + 1 < parts.Count ? parts[i + 1].Value : null);
                 crumbs.Children.Add(cb); crumbs.Children.Add(ab); pairs.Add(new UIElement[] { cb, ab });
             }
-            if (q != null) crumbs.Children.Add(new TextBlock { Text = "Search: " + q, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0), Foreground = Accent.Brush, FontWeight = FontWeights.SemiBold });
+            if (q != null) crumbs.Children.Add(new TextBlock { Text = "Search: " + q, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0), Foreground = Ui.Res("Text"), FontWeight = FontWeights.SemiBold });
             Fit();
         }
         List<UIElement[]> pairs; List<KeyValuePair<string, string>> shown; Button moreBtn; int hidden;
