@@ -10,6 +10,10 @@ It's a normal windowed app - as many windows as you like, no tray icon. The firs
 every window and answers the family pipe; starting it again (or opening a folder with it) just asks that process for a new
 window.
 
+## What's new in 1.14.1
+
+- In the search box the cursor no longer sits on top of the grey hint.
+
 ## What's new in 1.14 - a new look
 
 - **A new look**: neutral black or clean white instead of the purple tint, rounder corners, fewer lines. Your folder tabs are filled

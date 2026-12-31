@@ -181,10 +181,11 @@ namespace HallowFiles
             var navBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 6, 0) };
             foreach (var b in new[] { back, fwd, up, refresh }) navBtns.Children.Add(b);
             nav.Children.Add(navBtns);
-            FilterBox = new TextBox { Style = Ui.St("Search"), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Typing filters this folder. Enter searches everything under it (Hallow Find's index when it has one). Shift+Enter (or content:words) searches inside the files. Esc clears." };
-            var filterWrap = new Grid(); filterWrap.Children.Add(FilterBox);
+            FilterBox = new TextBox { Style = Ui.St("Search"), ToolTip = "Typing filters this folder. Enter searches everything under it (Hallow Find's index when it has one). Shift+Enter (or content:words) searches inside the files. Esc clears." };
+            var filterWrap = new Grid { Margin = new Thickness(6, 0, 0, 0) };   // 1.14.1: the gap is outside, so the hint and the magnifier line up with the box
+            filterWrap.Children.Add(FilterBox);
             var mag = Icons.Make("magnifying-glass", 13, Ui.Res("Muted")); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; filterWrap.Children.Add(mag);
-            var hint = new TextBlock { Text = "Filter / search", Foreground = Ui.Res("Muted"), Margin = new Thickness(36, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+            var hint = new TextBlock { Text = "Filter / search", Foreground = Ui.Res("Muted"), Margin = new Thickness(37, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
             filterWrap.Children.Add(hint);
             FilterBox.TextChanged += (s, e) => { hint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (Active != null && Active.Model != null && Active.Loc.Query == null) Active.Model.Filter = ContentQuery.Is(FilterBox.Text) ? "" : FilterBox.Text; if (binBar != null) binBar.Sync(); };
             FilterBox.PreviewKeyDown += FilterKey;

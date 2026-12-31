@@ -1,9 +1,12 @@
-HALLOW FILES 1.14 - a faster file manager for Windows 11
+HALLOW FILES 1.14.1 - a faster file manager for Windows 11
 
 HOW TO INSTALL
 1. Right-click the zip > Properties > tick "Unblock" > OK
 2. Right-click the zip > Extract All
 3. Double-click INSTALL.bat (no admin needed)
+
+NEW IN 1.14.1
+- In the search box the cursor no longer sits on top of the grey hint.
 
 NEW IN 1.14 - A NEW LOOK
 - Neutral black or clean white, rounder corners and fewer lines. Nothing moved: every button, menu and shortcut is where

@@ -100,7 +100,7 @@ namespace HallowFiles
             Box.Style = Ui.St("Search"); Box.FontSize = 14; Box.Height = 38;
             top.Children.Add(Box);
             var mag = Icons.Make("bolt", 14, Ui.Res("Muted")); mag.HorizontalAlignment = HorizontalAlignment.Left; mag.Margin = new Thickness(12, 0, 0, 0); mag.IsHitTestVisible = false; top.Children.Add(mag);
-            var hint = new TextBlock { Text = "Type a command, a folder, a setting...", Foreground = Ui.Res("Muted"), Margin = new Thickness(36, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 13.5 };
+            var hint = new TextBlock { Text = "Type a command, a folder, a setting...", Foreground = Ui.Res("Muted"), Margin = new Thickness(37, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 13.5 };
             top.Children.Add(hint);
             DockPanel.SetDock(top, Dock.Top); sp.Children.Add(top);
             var foot = new TextBlock { Text = "Enter runs it   ·   Up / Down choose   ·   Esc closes", Foreground = Ui.Res("Muted"), FontSize = 11, Margin = new Thickness(6, 6, 0, 0) };
